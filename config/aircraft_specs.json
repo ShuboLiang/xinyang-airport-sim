@@ -1,20 +1,24 @@
 {
   "CUAV": {
-    "length_m": 4.0,
-    "width_m": 6.0,
-    "service_time_s": 600.0,
-    "taxi_speed_ms": 5.0
+    "name": "CUAV",
+    "description": "小型察打一体无人机",
+    "length": 5.0,
+    "width": 3.0,
+    "service_time": 2400,
+    "takeoff_interval": 60,
+    "runway_occupancy": 30,
+    "taxi_speed": 6.0,
+    "takeoff_roll_distance": 150.0
   },
-  "UAV": {
-    "length_m": 3.5,
-    "width_m": 5.0,
-    "service_time_s": 480.0,
-    "taxi_speed_ms": 4.5
-  },
-  "FIGHTER": {
-    "length_m": 15.0,
-    "width_m": 10.0,
-    "service_time_s": 900.0,
-    "taxi_speed_ms": 8.0
+  "SU27": {
+    "name": "SU27",
+    "description": "重型战斗机(示例扩展机型)",
+    "length": 21.9,
+    "width": 14.7,
+    "service_time": 600,
+    "takeoff_interval": 120,
+    "runway_occupancy": 60,
+    "taxi_speed": 8.0,
+    "takeoff_roll_distance": 600.0
   }
 }
