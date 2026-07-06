@@ -10,8 +10,8 @@ from pygments import lex
 from pygments.lexers import XmlLexer
 from pygments.token import Token
 
-XML_PATH = Path("AirportSim2.xml")
-OUT_PATH = Path("AirportSim2_scenario.png")
+XML_PATH = Path(__file__).resolve().parent.parent / "data" / "AirportSim2.xml"
+OUT_PATH = Path(__file__).resolve().parent.parent / "output" / "AirportSim2_scenario.png"
 
 FONT_PATH = Path("C:/Windows/Fonts/consola.ttf")
 BOLD_FONT_PATH = Path("C:/Windows/Fonts/consolab.ttf")

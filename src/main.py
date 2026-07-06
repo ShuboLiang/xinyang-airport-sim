@@ -1,7 +1,7 @@
 """机场飞机调度算法示例运行脚本.
 
 用法示例:
-    python3 main.py --scn AirportSim2.xml --config config/aircraft_specs.json
+    python src/main.py --scn data/AirportSim2.xml --config config/aircraft_specs.json
 """
 from __future__ import annotations
 
@@ -9,6 +9,9 @@ import argparse
 import json
 import sys
 from pathlib import Path
+
+# 允许从 src/ 运行并导入 src/airport_sim
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from airport_sim.parking_allocator import (
     AircraftSpec,
@@ -33,8 +36,8 @@ def build_args_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="机场飞机调度算法演示")
     parser.add_argument(
         "--scn",
-        default="AirportSim2.xml",
-        help="仿真场景文件路径（默认: AirportSim2.xml）",
+        default="data/AirportSim2.xml",
+        help="仿真场景文件路径（默认: data/AirportSim2.xml）",
     )
     parser.add_argument(
         "--config",

@@ -6,8 +6,8 @@ import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-XML_PATH = Path("AirportSim2.xml")
-OUT_PATH = Path("AirportSim2_map.html")
+XML_PATH = Path(__file__).resolve().parent.parent / "data" / "AirportSim2.xml"
+OUT_PATH = Path(__file__).resolve().parent.parent / "output" / "AirportSim2_map.html"
 
 
 def get_param(item, name, default=None):
