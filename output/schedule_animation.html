@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>机场调度过程可视化</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:"Microsoft YaHei",sans-serif; background:#1a1a2e; color:#eee; overflow:hidden; }
+#app { display:flex; height:100vh; }
+#canvas-wrap { flex:1; display:flex; flex-direction:column; background:#0f0f1e; }
+#canvas-header { padding:8px 16px; background:#16213e; border-bottom:1px solid #0d1b3e; font-size:13px; }
+#canvas-header span { margin-right:16px; }
+#canvas-header .val { color:#e94560; font-weight:700; }
+canvas { flex:1; display:block; }
+#panel { width:380px; background:#16213e; border-left:1px solid #0d1b3e; display:flex; flex-direction:column; }
+#panel h2 { padding:12px 16px 8px; font-size:15px; color:#e94560; border-bottom:1px solid #0d1b3e; }
+#clock-display { padding:10px 16px; text-align:center; }
+#clock-display .clock { font-size:28px; font-weight:700; color:#ffca28; font-family:Consolas,monospace; }
+#clock-display .label { font-size:11px; color:#666; margin-top:2px; }
+#controls { padding:10px 16px; display:flex; gap:6px; flex-wrap:wrap; border-bottom:1px solid #0d1b3e; }
+button { padding:6px 12px; border:none; border-radius:5px; font-size:12px; cursor:pointer; background:#1a1a4e; color:#ccc; border:1px solid #2a2a5e; }
+button:hover { background:#2a2a6e; }
+button.primary { background:#e94560; color:#fff; border-color:#e94560; }
+button.primary:hover { background:#ff5a78; }
+#timeline-wrap { padding:10px 16px; border-bottom:1px solid #0d1b3e; }
+#timeline { width:100%; height:8px; -webkit-appearance:none; background:#0d1b3e; border-radius:4px; outline:none; }
+#timeline::-webkit-slider-thumb { -webkit-appearance:none; width:16px; height:16px; border-radius:50%; background:#e94560; cursor:pointer; }
+#timeline::-moz-range-thumb { width:16px; height:16px; border-radius:50%; background:#e94560; cursor:pointer; border:none; }
+#speed-row { padding:4px 16px 10px; font-size:12px; color:#888; }
+#speed-row select { background:#1a1a4e; color:#ccc; border:1px solid #2a2a5e; border-radius:4px; padding:3px; }
+#stats { padding:10px 16px; border-bottom:1px solid #0d1b3e; }
+#stats .row { display:flex; justify-content:space-between; margin:3px 0; font-size:13px; }
+#stats .row .v { font-weight:700; }
+#legend { padding:8px 16px; border-bottom:1px solid #0d1b3e; font-size:11px; display:grid; grid-template-columns:1fr 1fr; gap:3px 10px; }
+.leg { display:flex; align-items:center; gap:5px; color:#999; }
+.leg .dot { width:10px; height:10px; border-radius:2px; }
+#event-log { flex:1; overflow-y:auto; padding:8px 16px; font-size:11px; }
+#event-log .ev { padding:2px 0; color:#888; }
+#event-log .ev .t { color:#ffca28; font-family:Consolas; margin-right:6px; }
+#event-log .ev .tag { display:inline-block; padding:0 5px; border-radius:3px; font-size:10px; margin-right:4px; }
+</style>
+</head>
+<body>
+<div id="app">
+<div id="canvas-wrap">
+  <div id="canvas-header">
+    <span>机场调度过程可视化</span>
+    <span>仿真窗口: <span class="val">60min</span></span>
+    <span>飞机总数: <span class="val">90</span></span>
+    <span>保障人员: <span class="val">50人/3人每架</span></span>
+    <span>保障时长: <span class="val">40min</span></span>
+  </div>
+  <canvas id="canvas"></canvas>
+</div>
+<div id="panel">
+  <h2>调度过程可视化</h2>
+  <div id="clock-display"><div class="clock" id="clock">15:00:00</div><div class="label">仿真时钟(拖动时间轴可回看)</div></div>
+  <div id="controls">
+    <button class="primary" id="btn-play" onclick="togglePlay()">▶ 播放</button>
+    <button onclick="stepBack()">⏪ 退5s</button>
+    <button onclick="stepFwd()">⏩ 进5s</button>
+    <button onclick="jumpTo(0)">⏮ 开头</button>
+    <button onclick="jumpTo(simDuration)">⏭ 结尾</button>
+  </div>
+  <div id="timeline-wrap"><input type="range" id="timeline" min="0" max="3600" value="0" step="1" oninput="onTimeline()"></div>
+  <div id="speed-row">播放速度: <select id="speed" onchange="changeSpeed()">
+    <option value="1">1x(实时)</option>
+    <option value="5" selected>5x</option>
+    <option value="10">10x</option>
+    <option value="30">30x</option>
+    <option value="60">60x</option>
+    <option value="120">120x</option>
+  </select> <span style="margin-left:10px">进度: <span id="progress">0%</span></span></div>
+  <div id="stats">
+    <div class="row"><span>机库中</span><span class="v" id="s-hangar" style="color:#888">90</span></div>
+    <div class="row"><span>牵引中</span><span class="v" id="s-towing" style="color:#fd7e14">0</span></div>
+    <div class="row"><span>停机坪滑行</span><span class="v" id="s-taxiing" style="color:#ab47bc">0</span></div>
+    <div class="row"><span>保障中</span><span class="v" id="s-service" style="color:#ffca28">0</span></div>
+    <div class="row"><span>等待保障</span><span class="v" id="s-waiting" style="color:#4fc3f7">0</span></div>
+    <div class="row"><span>已就绪</span><span class="v" id="s-ready" style="color:#66bb6a">0</span></div>
+    <div class="row"><span>已起飞</span><span class="v" id="s-departed" style="color:#e94560">0</span></div>
+  </div>
+  <div id="legend">
+    <div class="leg"><div class="dot" style="background:#888"></div>机库</div>
+    <div class="leg"><div class="dot" style="background:#fd7e14"></div>牵引中</div>
+    <div class="leg"><div class="dot" style="background:#ab47bc"></div>停机坪滑行</div>
+    <div class="leg"><div class="dot" style="background:#ffca28"></div>保障中</div>
+    <div class="leg"><div class="dot" style="background:#4fc3f7"></div>等待保障</div>
+    <div class="leg"><div class="dot" style="background:#66bb6a"></div>已就绪</div>
+    <div class="leg"><div class="dot" style="background:#e94560"></div>起飞中</div>
+    <div class="leg"><div class="dot" style="background:transparent;border:1px solid #555"></div>已飞走</div>
+  </div>
+  <div id="event-log" id="event-log"></div>
+</div>
+</div>
+<script>
+const scene = {"polygons": {"机场": [[11957079.521150492, 2843133.3826935], [11958057.432421116, 2844184.0738839], [11958591.567796607, 2843643.6978009], [11957614.993627256, 2842603.0162242]], "机库": [[11957165.468667071, 2843136.2500898996], [11957269.545671465, 2843253.5079702], [11957335.992168022, 2843187.9925401], [11957231.77473747, 2843070.6787269]], "停机坪1": [[11957478.291912317, 2843305.1696345997], [11957808.075795263, 2843651.7105357], [11957887.6216605, 2843568.1018725], [11957560.843678102, 2843223.9893739]], "停机坪2": [[11957863.22624328, 2843714.1009494998], [11958136.835257854, 2843996.0357103], [11958228.642538937, 2843909.5416576], [11957951.210689869, 2843625.6509547]], "跑道": [[11957516.647971995, 2842974.4775243998], [11958193.10501147, 2843680.9012602], [11958249.068389837, 2843628.244725], [11957576.053943241, 2842917.2928995998]]}, "routes": {"路线 2": [[11957283.054608101, 2843130.9011886], [11957353.811977616, 2843102.7793164], [11957513.710833225, 2843267.732709]], "路线 3": [[11957284.846317802, 2843125.8590136], [11957379.715549788, 2843074.5588207], [11957938.530798057, 2843631.3077145], [11957893.224894533, 2843678.4577949997]], "通道1": [[11957813.855087468, 2843338.2225042], [11957814.050162727, 2843246.9208861], [11957801.735398954, 2843227.954749]], "通道2": [[11958134.618566344, 2843673.0939198], [11958147.65217594, 2843575.5827174997], [11958130.910234721, 2843558.0938239]]}, "channels": {"通道1": [[11957813.855087468, 2843338.2225042], [11957814.050162727, 2843246.9208861], [11957801.735398954, 2843227.954749]], "通道2": [[11958134.618566344, 2843673.0939198], [11958147.65217594, 2843575.5827174997], [11958130.910234721, 2843558.0938239]]}, "hangar": [11957241.080586191, 2843153.89404384], "runway_split": {"segments": 4, "lanes": 6}, "bounds": {"min_x": 11957079.521150492, "max_x": 11958591.567796607, "min_y": 2842603.0162242, "max_y": 2844184.0738839}};
+const planes = [{"id": 1, "apron": "停机坪1", "slot": [11957470.4, 2843306.0], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 0, "depart_sec": 0.0, "arrive_sec": 46.0, "arrive_slot_sec": 46.0, "service_start_sec": 46.0, "service_end_sec": 2446.0, "ready_sec": 2446.0, "takeoff_sec": 2537.0, "runway": "R1-1", "channel": "通道1", "departed": true}, {"id": 2, "apron": "停机坪1", "slot": [11957474.8, 2843310.8], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 1, "depart_sec": 0.0, "arrive_sec": 46.0, "arrive_slot_sec": 46.0, "service_start_sec": 46.0, "service_end_sec": 2446.0, "ready_sec": 2446.0, "takeoff_sec": 2536.0, "runway": "R1-2", "channel": "通道1", "departed": true}, {"id": 3, "apron": "停机坪1", "slot": [11957479.3, 2843315.5], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 2, "depart_sec": 0.0, "arrive_sec": 46.0, "arrive_slot_sec": 46.0, "service_start_sec": 46.0, "service_end_sec": 2446.0, "ready_sec": 2446.0, "takeoff_sec": 2536.0, "runway": "R1-3", "channel": "通道1", "departed": true}, {"id": 4, "apron": "停机坪1", "slot": [11957483.8, 2843320.2], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 3, "depart_sec": 0.0, "arrive_sec": 47.0, "arrive_slot_sec": 47.0, "service_start_sec": 47.0, "service_end_sec": 2447.0, "ready_sec": 2447.0, "takeoff_sec": 2535.0, "runway": "R1-4", "channel": "通道1", "departed": true}, {"id": 5, "apron": "停机坪1", "slot": [11957488.3, 2843324.9], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 4, "depart_sec": 0.0, "arrive_sec": 47.0, "arrive_slot_sec": 47.0, "service_start_sec": 47.0, "service_end_sec": 2447.0, "ready_sec": 2447.0, "takeoff_sec": 2535.0, "runway": "R1-5", "channel": "通道1", "departed": true}, {"id": 6, "apron": "停机坪1", "slot": [11957492.8, 2843329.6], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 5, "depart_sec": 0.0, "arrive_sec": 48.0, "arrive_slot_sec": 48.0, "service_start_sec": 48.0, "service_end_sec": 2448.0, "ready_sec": 2448.0, "takeoff_sec": 2535.0, "runway": "R1-6", "channel": "通道1", "departed": true}, {"id": 7, "apron": "停机坪1", "slot": [11957497.3, 2843334.3], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 6, "depart_sec": 0.0, "arrive_sec": 49.0, "arrive_slot_sec": 49.0, "service_start_sec": 49.0, "service_end_sec": 2449.0, "ready_sec": 2449.0, "takeoff_sec": 2535.0, "runway": "R2-1", "channel": "通道1", "departed": true}, {"id": 8, "apron": "停机坪1", "slot": [11957501.7, 2843339.0], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 7, "depart_sec": 0.0, "arrive_sec": 50.0, "arrive_slot_sec": 50.0, "service_start_sec": 50.0, "service_end_sec": 2450.0, "ready_sec": 2450.0, "takeoff_sec": 2534.0, "runway": "R2-2", "channel": "通道1", "departed": true}, {"id": 9, "apron": "停机坪2", "slot": [11957855.3, 2843714.9], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 0, "depart_sec": 0.0, "arrive_sec": 127.0, "arrive_slot_sec": 127.0, "service_start_sec": 2746.0, "service_end_sec": 5146.0, "ready_sec": 5146.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 10, "apron": "停机坪2", "slot": [11957859.8, 2843719.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 1, "depart_sec": 0.0, "arrive_sec": 127.0, "arrive_slot_sec": 127.0, "service_start_sec": 2746.0, "service_end_sec": 5146.0, "ready_sec": 5146.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 11, "apron": "停机坪2", "slot": [11957864.4, 2843724.2], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 2, "depart_sec": 0.0, "arrive_sec": 127.0, "arrive_slot_sec": 127.0, "service_start_sec": 2746.0, "service_end_sec": 5146.0, "ready_sec": 5146.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 12, "apron": "停机坪2", "slot": [11957868.9, 2843728.9], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 3, "depart_sec": 0.0, "arrive_sec": 128.0, "arrive_slot_sec": 128.0, "service_start_sec": 2747.0, "service_end_sec": 5147.0, "ready_sec": 5147.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 13, "apron": "停机坪2", "slot": [11957873.4, 2843733.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 4, "depart_sec": 0.0, "arrive_sec": 129.0, "arrive_slot_sec": 129.0, "service_start_sec": 2747.0, "service_end_sec": 5147.0, "ready_sec": 5147.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 14, "apron": "停机坪2", "slot": [11957877.9, 2843738.2], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 5, "depart_sec": 0.0, "arrive_sec": 129.0, "arrive_slot_sec": 129.0, "service_start_sec": 2748.0, "service_end_sec": 5148.0, "ready_sec": 5148.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 15, "apron": "停机坪2", "slot": [11957882.5, 2843742.9], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 6, "depart_sec": 0.0, "arrive_sec": 130.0, "arrive_slot_sec": 130.0, "service_start_sec": 2749.0, "service_end_sec": 5149.0, "ready_sec": 5149.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 16, "apron": "停机坪2", "slot": [11957887.0, 2843747.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 7, "depart_sec": 0.0, "arrive_sec": 131.0, "arrive_slot_sec": 131.0, "service_start_sec": 2750.0, "service_end_sec": 5150.0, "ready_sec": 5150.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 17, "apron": "停机坪1", "slot": [11957506.2, 2843343.7], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 8, "depart_sec": 25.0, "arrive_sec": 75.0, "arrive_slot_sec": 75.0, "service_start_sec": 75.0, "service_end_sec": 2475.0, "ready_sec": 2475.0, "takeoff_sec": 2559.0, "runway": "R2-3", "channel": "通道1", "departed": true}, {"id": 18, "apron": "停机坪1", "slot": [11957510.7, 2843348.4], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 9, "depart_sec": 25.0, "arrive_sec": 76.0, "arrive_slot_sec": 76.0, "service_start_sec": 76.0, "service_end_sec": 2476.0, "ready_sec": 2476.0, "takeoff_sec": 2559.0, "runway": "R2-4", "channel": "通道1", "departed": true}, {"id": 19, "apron": "停机坪1", "slot": [11957515.2, 2843353.1], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 10, "depart_sec": 25.0, "arrive_sec": 77.0, "arrive_slot_sec": 77.0, "service_start_sec": 77.0, "service_end_sec": 2477.0, "ready_sec": 2477.0, "takeoff_sec": 2559.0, "runway": "R2-5", "channel": "通道1", "departed": true}, {"id": 20, "apron": "停机坪1", "slot": [11957519.7, 2843357.8], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 11, "depart_sec": 25.0, "arrive_sec": 78.0, "arrive_slot_sec": 78.0, "service_start_sec": 78.0, "service_end_sec": 2478.0, "ready_sec": 2478.0, "takeoff_sec": 2559.0, "runway": "R2-6", "channel": "通道1", "departed": true}, {"id": 21, "apron": "停机坪1", "slot": [11957524.1, 2843362.5], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 12, "depart_sec": 25.0, "arrive_sec": 79.0, "arrive_slot_sec": 79.0, "service_start_sec": 79.0, "service_end_sec": 2479.0, "ready_sec": 2479.0, "takeoff_sec": 2559.0, "runway": "R3-1", "channel": "通道1", "departed": true}, {"id": 22, "apron": "停机坪1", "slot": [11957528.6, 2843367.3], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 13, "depart_sec": 25.0, "arrive_sec": 80.0, "arrive_slot_sec": 80.0, "service_start_sec": 80.0, "service_end_sec": 2480.0, "ready_sec": 2480.0, "takeoff_sec": 2559.0, "runway": "R3-2", "channel": "通道1", "departed": true}, {"id": 23, "apron": "停机坪1", "slot": [11957533.1, 2843372.0], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 14, "depart_sec": 25.0, "arrive_sec": 81.0, "arrive_slot_sec": 81.0, "service_start_sec": 81.0, "service_end_sec": 2481.0, "ready_sec": 2481.0, "takeoff_sec": 2559.0, "runway": "R3-3", "channel": "通道1", "departed": true}, {"id": 24, "apron": "停机坪1", "slot": [11957537.6, 2843376.7], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 15, "depart_sec": 25.0, "arrive_sec": 82.0, "arrive_slot_sec": 82.0, "service_start_sec": 82.0, "service_end_sec": 2482.0, "ready_sec": 2482.0, "takeoff_sec": 2560.0, "runway": "R3-4", "channel": "通道1", "departed": true}, {"id": 25, "apron": "停机坪2", "slot": [11957891.5, 2843752.2], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 8, "depart_sec": 76.0, "arrive_sec": 209.0, "arrive_slot_sec": 209.0, "service_start_sec": 5446.0, "service_end_sec": 7846.0, "ready_sec": 7846.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 26, "apron": "停机坪2", "slot": [11957896.0, 2843756.9], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 9, "depart_sec": 76.0, "arrive_sec": 210.0, "arrive_slot_sec": 210.0, "service_start_sec": 5446.0, "service_end_sec": 7846.0, "ready_sec": 7846.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 27, "apron": "停机坪2", "slot": [11957900.6, 2843761.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 10, "depart_sec": 76.0, "arrive_sec": 211.0, "arrive_slot_sec": 211.0, "service_start_sec": 5446.0, "service_end_sec": 7846.0, "ready_sec": 7846.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 28, "apron": "停机坪2", "slot": [11957905.1, 2843766.2], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 11, "depart_sec": 76.0, "arrive_sec": 212.0, "arrive_slot_sec": 212.0, "service_start_sec": 5447.0, "service_end_sec": 7847.0, "ready_sec": 7847.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 29, "apron": "停机坪2", "slot": [11957909.6, 2843770.8], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 12, "depart_sec": 76.0, "arrive_sec": 213.0, "arrive_slot_sec": 213.0, "service_start_sec": 5447.0, "service_end_sec": 7847.0, "ready_sec": 7847.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 30, "apron": "停机坪2", "slot": [11957914.2, 2843775.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 13, "depart_sec": 76.0, "arrive_sec": 214.0, "arrive_slot_sec": 214.0, "service_start_sec": 5448.0, "service_end_sec": 7848.0, "ready_sec": 7848.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 31, "apron": "停机坪2", "slot": [11957918.7, 2843780.2], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 14, "depart_sec": 76.0, "arrive_sec": 215.0, "arrive_slot_sec": 215.0, "service_start_sec": 5449.0, "service_end_sec": 7849.0, "ready_sec": 7849.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 32, "apron": "停机坪2", "slot": [11957923.2, 2843784.8], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 15, "depart_sec": 76.0, "arrive_sec": 216.0, "arrive_slot_sec": 216.0, "service_start_sec": 5450.0, "service_end_sec": 7850.0, "ready_sec": 7850.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 33, "apron": "停机坪1", "slot": [11957542.1, 2843381.4], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 16, "depart_sec": 101.0, "arrive_sec": 160.0, "arrive_slot_sec": 160.0, "service_start_sec": 2775.0, "service_end_sec": 5175.0, "ready_sec": 5175.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 34, "apron": "停机坪1", "slot": [11957546.5, 2843386.1], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 17, "depart_sec": 101.0, "arrive_sec": 161.0, "arrive_slot_sec": 161.0, "service_start_sec": 2776.0, "service_end_sec": 5176.0, "ready_sec": 5176.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 35, "apron": "停机坪1", "slot": [11957551.0, 2843390.8], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 18, "depart_sec": 101.0, "arrive_sec": 162.0, "arrive_slot_sec": 162.0, "service_start_sec": 2777.0, "service_end_sec": 5177.0, "ready_sec": 5177.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 36, "apron": "停机坪1", "slot": [11957555.5, 2843395.5], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 19, "depart_sec": 101.0, "arrive_sec": 163.0, "arrive_slot_sec": 163.0, "service_start_sec": 2778.0, "service_end_sec": 5178.0, "ready_sec": 5178.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 37, "apron": "停机坪1", "slot": [11957560.0, 2843400.2], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 20, "depart_sec": 101.0, "arrive_sec": 164.0, "arrive_slot_sec": 164.0, "service_start_sec": 2779.0, "service_end_sec": 5179.0, "ready_sec": 5179.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 38, "apron": "停机坪1", "slot": [11957564.5, 2843404.9], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 21, "depart_sec": 101.0, "arrive_sec": 165.0, "arrive_slot_sec": 165.0, "service_start_sec": 2780.0, "service_end_sec": 5180.0, "ready_sec": 5180.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 39, "apron": "停机坪1", "slot": [11957568.9, 2843409.6], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 22, "depart_sec": 101.0, "arrive_sec": 166.0, "arrive_slot_sec": 166.0, "service_start_sec": 2781.0, "service_end_sec": 5181.0, "ready_sec": 5181.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 40, "apron": "停机坪1", "slot": [11957573.4, 2843414.3], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 23, "depart_sec": 101.0, "arrive_sec": 167.0, "arrive_slot_sec": 167.0, "service_start_sec": 2782.0, "service_end_sec": 5182.0, "ready_sec": 5182.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 41, "apron": "停机坪2", "slot": [11957927.7, 2843789.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 16, "depart_sec": 178.0, "arrive_sec": 318.0, "arrive_slot_sec": 318.0, "service_start_sec": 8146.0, "service_end_sec": 10546.0, "ready_sec": 10546.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 42, "apron": "停机坪2", "slot": [11957932.3, 2843794.2], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 17, "depart_sec": 178.0, "arrive_sec": 320.0, "arrive_slot_sec": 320.0, "service_start_sec": 8146.0, "service_end_sec": 10546.0, "ready_sec": 10546.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 43, "apron": "停机坪2", "slot": [11957936.8, 2843798.8], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 18, "depart_sec": 178.0, "arrive_sec": 321.0, "arrive_slot_sec": 321.0, "service_start_sec": 8146.0, "service_end_sec": 10546.0, "ready_sec": 10546.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 44, "apron": "停机坪2", "slot": [11957941.3, 2843803.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 19, "depart_sec": 178.0, "arrive_sec": 322.0, "arrive_slot_sec": 322.0, "service_start_sec": 8147.0, "service_end_sec": 10547.0, "ready_sec": 10547.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 45, "apron": "停机坪2", "slot": [11957945.8, 2843808.2], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 20, "depart_sec": 178.0, "arrive_sec": 323.0, "arrive_slot_sec": 323.0, "service_start_sec": 8147.0, "service_end_sec": 10547.0, "ready_sec": 10547.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 46, "apron": "停机坪2", "slot": [11957950.4, 2843812.8], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 21, "depart_sec": 178.0, "arrive_sec": 324.0, "arrive_slot_sec": 324.0, "service_start_sec": 8148.0, "service_end_sec": 10548.0, "ready_sec": 10548.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 47, "apron": "停机坪2", "slot": [11957954.9, 2843817.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 22, "depart_sec": 178.0, "arrive_sec": 325.0, "arrive_slot_sec": 325.0, "service_start_sec": 8149.0, "service_end_sec": 10549.0, "ready_sec": 10549.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 48, "apron": "停机坪2", "slot": [11957959.4, 2843822.2], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 23, "depart_sec": 178.0, "arrive_sec": 326.0, "arrive_slot_sec": 326.0, "service_start_sec": 8150.0, "service_end_sec": 10550.0, "ready_sec": 10550.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 49, "apron": "停机坪1", "slot": [11957577.9, 2843419.1], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 24, "depart_sec": 240.0, "arrive_sec": 307.0, "arrive_slot_sec": 307.0, "service_start_sec": 5475.0, "service_end_sec": 7875.0, "ready_sec": 7875.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 50, "apron": "停机坪1", "slot": [11957582.4, 2843423.8], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 25, "depart_sec": 240.0, "arrive_sec": 308.0, "arrive_slot_sec": 308.0, "service_start_sec": 5476.0, "service_end_sec": 7876.0, "ready_sec": 7876.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 51, "apron": "停机坪1", "slot": [11957586.9, 2843428.5], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 26, "depart_sec": 240.0, "arrive_sec": 309.0, "arrive_slot_sec": 309.0, "service_start_sec": 5477.0, "service_end_sec": 7877.0, "ready_sec": 7877.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 52, "apron": "停机坪1", "slot": [11957591.4, 2843433.2], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 27, "depart_sec": 240.0, "arrive_sec": 310.0, "arrive_slot_sec": 310.0, "service_start_sec": 5478.0, "service_end_sec": 7878.0, "ready_sec": 7878.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 53, "apron": "停机坪1", "slot": [11957595.8, 2843437.9], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 28, "depart_sec": 240.0, "arrive_sec": 311.0, "arrive_slot_sec": 311.0, "service_start_sec": 5479.0, "service_end_sec": 7879.0, "ready_sec": 7879.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 54, "apron": "停机坪1", "slot": [11957600.3, 2843442.6], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 29, "depart_sec": 240.0, "arrive_sec": 312.0, "arrive_slot_sec": 312.0, "service_start_sec": 5480.0, "service_end_sec": 7880.0, "ready_sec": 7880.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 55, "apron": "停机坪1", "slot": [11957604.8, 2843447.3], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 30, "depart_sec": 240.0, "arrive_sec": 313.0, "arrive_slot_sec": 313.0, "service_start_sec": 5481.0, "service_end_sec": 7881.0, "ready_sec": 7881.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 56, "apron": "停机坪1", "slot": [11957609.3, 2843452.0], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 31, "depart_sec": 240.0, "arrive_sec": 314.0, "arrive_slot_sec": 314.0, "service_start_sec": 5482.0, "service_end_sec": 7882.0, "ready_sec": 7882.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 57, "apron": "停机坪2", "slot": [11957963.9, 2843826.8], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 24, "depart_sec": 317.0, "arrive_sec": 465.0, "arrive_slot_sec": 465.0, "service_start_sec": 10846.0, "service_end_sec": 13246.0, "ready_sec": 13246.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 58, "apron": "停机坪2", "slot": [11957968.5, 2843831.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 25, "depart_sec": 317.0, "arrive_sec": 466.0, "arrive_slot_sec": 466.0, "service_start_sec": 10846.0, "service_end_sec": 13246.0, "ready_sec": 13246.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 59, "apron": "停机坪2", "slot": [11957973.0, 2843836.2], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 26, "depart_sec": 317.0, "arrive_sec": 468.0, "arrive_slot_sec": 468.0, "service_start_sec": 10846.0, "service_end_sec": 13246.0, "ready_sec": 13246.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 60, "apron": "停机坪2", "slot": [11957977.5, 2843840.8], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 27, "depart_sec": 317.0, "arrive_sec": 469.0, "arrive_slot_sec": 469.0, "service_start_sec": 10847.0, "service_end_sec": 13247.0, "ready_sec": 13247.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 61, "apron": "停机坪2", "slot": [11957982.1, 2843845.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 28, "depart_sec": 317.0, "arrive_sec": 470.0, "arrive_slot_sec": 470.0, "service_start_sec": 10847.0, "service_end_sec": 13247.0, "ready_sec": 13247.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 62, "apron": "停机坪2", "slot": [11957986.6, 2843850.1], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 29, "depart_sec": 317.0, "arrive_sec": 471.0, "arrive_slot_sec": 471.0, "service_start_sec": 10848.0, "service_end_sec": 13248.0, "ready_sec": 13248.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 63, "apron": "停机坪2", "slot": [11957991.1, 2843854.8], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 30, "depart_sec": 317.0, "arrive_sec": 472.0, "arrive_slot_sec": 472.0, "service_start_sec": 10849.0, "service_end_sec": 13249.0, "ready_sec": 13249.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 64, "apron": "停机坪2", "slot": [11957995.6, 2843859.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 31, "depart_sec": 317.0, "arrive_sec": 473.0, "arrive_slot_sec": 473.0, "service_start_sec": 10850.0, "service_end_sec": 13250.0, "ready_sec": 13250.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 65, "apron": "停机坪1", "slot": [11957613.8, 2843456.7], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 32, "depart_sec": 317.0, "arrive_sec": 392.0, "arrive_slot_sec": 392.0, "service_start_sec": 8175.0, "service_end_sec": 10575.0, "ready_sec": 10575.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 66, "apron": "停机坪1", "slot": [11957618.2, 2843461.4], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 33, "depart_sec": 317.0, "arrive_sec": 393.0, "arrive_slot_sec": 393.0, "service_start_sec": 8176.0, "service_end_sec": 10576.0, "ready_sec": 10576.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 67, "apron": "停机坪1", "slot": [11957622.7, 2843466.1], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 34, "depart_sec": 317.0, "arrive_sec": 394.0, "arrive_slot_sec": 394.0, "service_start_sec": 8177.0, "service_end_sec": 10577.0, "ready_sec": 10577.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 68, "apron": "停机坪1", "slot": [11957627.2, 2843470.8], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 35, "depart_sec": 317.0, "arrive_sec": 395.0, "arrive_slot_sec": 395.0, "service_start_sec": 8178.0, "service_end_sec": 10578.0, "ready_sec": 10578.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 69, "apron": "停机坪1", "slot": [11957631.7, 2843475.6], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 36, "depart_sec": 317.0, "arrive_sec": 397.0, "arrive_slot_sec": 397.0, "service_start_sec": 8179.0, "service_end_sec": 10579.0, "ready_sec": 10579.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 70, "apron": "停机坪1", "slot": [11957636.2, 2843480.3], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 37, "depart_sec": 317.0, "arrive_sec": 398.0, "arrive_slot_sec": 398.0, "service_start_sec": 8180.0, "service_end_sec": 10580.0, "ready_sec": 10580.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 71, "apron": "停机坪1", "slot": [11957640.6, 2843485.0], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 38, "depart_sec": 317.0, "arrive_sec": 399.0, "arrive_slot_sec": 399.0, "service_start_sec": 8181.0, "service_end_sec": 10581.0, "ready_sec": 10581.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 72, "apron": "停机坪1", "slot": [11957645.1, 2843489.7], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 39, "depart_sec": 317.0, "arrive_sec": 400.0, "arrive_slot_sec": 400.0, "service_start_sec": 8182.0, "service_end_sec": 10582.0, "ready_sec": 10582.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 73, "apron": "停机坪2", "slot": [11958000.2, 2843864.1], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 32, "depart_sec": 394.0, "arrive_sec": 551.0, "arrive_slot_sec": 551.0, "service_start_sec": 13546.0, "service_end_sec": 15946.0, "ready_sec": 15946.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 74, "apron": "停机坪2", "slot": [11958004.7, 2843868.8], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 33, "depart_sec": 394.0, "arrive_sec": 552.0, "arrive_slot_sec": 552.0, "service_start_sec": 13546.0, "service_end_sec": 15946.0, "ready_sec": 15946.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 75, "apron": "停机坪2", "slot": [11958009.2, 2843873.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 34, "depart_sec": 394.0, "arrive_sec": 553.0, "arrive_slot_sec": 553.0, "service_start_sec": 13546.0, "service_end_sec": 15946.0, "ready_sec": 15946.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 76, "apron": "停机坪2", "slot": [11958013.7, 2843878.1], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 35, "depart_sec": 394.0, "arrive_sec": 554.0, "arrive_slot_sec": 554.0, "service_start_sec": 13547.0, "service_end_sec": 15947.0, "ready_sec": 15947.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 77, "apron": "停机坪2", "slot": [11958018.3, 2843882.8], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 36, "depart_sec": 394.0, "arrive_sec": 555.0, "arrive_slot_sec": 555.0, "service_start_sec": 13547.0, "service_end_sec": 15947.0, "ready_sec": 15947.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 78, "apron": "停机坪2", "slot": [11958022.8, 2843887.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 37, "depart_sec": 394.0, "arrive_sec": 556.0, "arrive_slot_sec": 556.0, "service_start_sec": 13548.0, "service_end_sec": 15948.0, "ready_sec": 15948.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 79, "apron": "停机坪2", "slot": [11958027.3, 2843892.1], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 38, "depart_sec": 394.0, "arrive_sec": 557.0, "arrive_slot_sec": 557.0, "service_start_sec": 13549.0, "service_end_sec": 15949.0, "ready_sec": 15949.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 80, "apron": "停机坪2", "slot": [11958031.8, 2843896.8], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 39, "depart_sec": 394.0, "arrive_sec": 558.0, "arrive_slot_sec": 558.0, "service_start_sec": 13550.0, "service_end_sec": 15950.0, "ready_sec": 15950.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 81, "apron": "停机坪1", "slot": [11957649.6, 2843494.4], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 40, "depart_sec": 419.0, "arrive_sec": 503.0, "arrive_slot_sec": 503.0, "service_start_sec": 10875.0, "service_end_sec": 13275.0, "ready_sec": 13275.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 82, "apron": "停机坪1", "slot": [11957654.1, 2843499.1], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 41, "depart_sec": 419.0, "arrive_sec": 504.0, "arrive_slot_sec": 504.0, "service_start_sec": 10876.0, "service_end_sec": 13276.0, "ready_sec": 13276.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 83, "apron": "停机坪1", "slot": [11957658.6, 2843503.8], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 42, "depart_sec": 419.0, "arrive_sec": 505.0, "arrive_slot_sec": 505.0, "service_start_sec": 10877.0, "service_end_sec": 13277.0, "ready_sec": 13277.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 84, "apron": "停机坪1", "slot": [11957663.0, 2843508.5], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 43, "depart_sec": 419.0, "arrive_sec": 506.0, "arrive_slot_sec": 506.0, "service_start_sec": 10878.0, "service_end_sec": 13278.0, "ready_sec": 13278.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 85, "apron": "停机坪1", "slot": [11957667.5, 2843513.2], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 44, "depart_sec": 419.0, "arrive_sec": 507.0, "arrive_slot_sec": 507.0, "service_start_sec": 10879.0, "service_end_sec": 13279.0, "ready_sec": 13279.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 86, "apron": "停机坪1", "slot": [11957672.0, 2843517.9], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 45, "depart_sec": 419.0, "arrive_sec": 508.0, "arrive_slot_sec": 508.0, "service_start_sec": 10880.0, "service_end_sec": 13280.0, "ready_sec": 13280.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 87, "apron": "停机坪1", "slot": [11957676.5, 2843522.6], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 46, "depart_sec": 419.0, "arrive_sec": 509.0, "arrive_slot_sec": 509.0, "service_start_sec": 10881.0, "service_end_sec": 13281.0, "ready_sec": 13281.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 88, "apron": "停机坪1", "slot": [11957681.0, 2843527.4], "unload_point": [11957515.01387554, 2843269.0577656464], "row": 0, "col": 47, "depart_sec": 419.0, "arrive_sec": 510.0, "arrive_slot_sec": 510.0, "service_start_sec": 10882.0, "service_end_sec": 13282.0, "ready_sec": 13282.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 89, "apron": "停机坪2", "slot": [11958036.4, 2843901.5], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 40, "depart_sec": 496.0, "arrive_sec": 661.0, "arrive_slot_sec": 661.0, "service_start_sec": 13575.0, "service_end_sec": 15975.0, "ready_sec": 15975.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}, {"id": 90, "apron": "停机坪2", "slot": [11958040.9, 2843906.1], "unload_point": [11957895.967742695, 2843681.186206438], "row": 0, "col": 41, "depart_sec": 496.0, "arrive_sec": 662.0, "arrive_slot_sec": 662.0, "service_start_sec": 13576.0, "service_end_sec": 15976.0, "ready_sec": 15976.0, "takeoff_sec": null, "runway": null, "channel": null, "departed": false}];
+const batches = [{"id": 0, "apron": "停机坪1", "route": "路线 2", "vehicle": 0, "count": 8, "depart_sec": 0.0, "arrive_sec": 38.0, "return_sec": 76.0}, {"id": 1, "apron": "停机坪2", "route": "路线 3", "vehicle": 1, "count": 8, "depart_sec": 0.0, "arrive_sec": 120.0, "return_sec": 240.0}, {"id": 2, "apron": "停机坪1", "route": "路线 2", "vehicle": 2, "count": 8, "depart_sec": 25.0, "arrive_sec": 63.0, "return_sec": 101.0}, {"id": 3, "apron": "停机坪2", "route": "路线 3", "vehicle": 0, "count": 8, "depart_sec": 76.0, "arrive_sec": 197.0, "return_sec": 317.0}, {"id": 4, "apron": "停机坪1", "route": "路线 2", "vehicle": 2, "count": 8, "depart_sec": 101.0, "arrive_sec": 140.0, "return_sec": 178.0}, {"id": 5, "apron": "停机坪2", "route": "路线 3", "vehicle": 2, "count": 8, "depart_sec": 178.0, "arrive_sec": 299.0, "return_sec": 419.0}, {"id": 6, "apron": "停机坪1", "route": "路线 2", "vehicle": 1, "count": 8, "depart_sec": 240.0, "arrive_sec": 279.0, "return_sec": 317.0}, {"id": 7, "apron": "停机坪2", "route": "路线 3", "vehicle": 0, "count": 8, "depart_sec": 317.0, "arrive_sec": 437.0, "return_sec": 558.0}, {"id": 8, "apron": "停机坪1", "route": "路线 2", "vehicle": 1, "count": 8, "depart_sec": 317.0, "arrive_sec": 355.0, "return_sec": 394.0}, {"id": 9, "apron": "停机坪2", "route": "路线 3", "vehicle": 1, "count": 8, "depart_sec": 394.0, "arrive_sec": 514.0, "return_sec": 634.0}, {"id": 10, "apron": "停机坪1", "route": "路线 2", "vehicle": 2, "count": 8, "depart_sec": 419.0, "arrive_sec": 457.0, "return_sec": 496.0}, {"id": 11, "apron": "停机坪2", "route": "路线 3", "vehicle": 2, "count": 2, "depart_sec": 496.0, "arrive_sec": 616.0, "return_sec": 736.0}];
+const simDuration = 3600;
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let cw, ch, scale, offsetX, offsetY;
+const DPR = window.devicePixelRatio || 1;
+
+function resize() {
+  const wrap = document.getElementById('canvas-wrap');
+  cw = wrap.clientWidth;
+  ch = wrap.clientHeight - 40;
+  canvas.style.width = cw + 'px';
+  canvas.style.height = ch + 'px';
+  canvas.width = cw * DPR;
+  canvas.height = ch * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const b = scene.bounds;
+  const rangeX = b.max_x - b.min_x;
+  const rangeY = b.max_y - b.min_y;
+  const pad = 40;
+  scale = Math.min((cw - 2*pad) / rangeX, (ch - 2*pad) / rangeY);
+  offsetX = (cw - rangeX * scale) / 2 - b.min_x * scale;
+  offsetY = (ch - rangeY * scale) / 2 - b.min_y * scale;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function toX(x) { return x * scale + offsetX; }
+function toY(y) { return y * scale + offsetY; }
+
+function drawPoly(pts, fill, stroke, dash) {
+  if (pts.length < 2) return;
+  ctx.beginPath();
+  ctx.moveTo(toX(pts[0][0]), toY(pts[0][1]));
+  for (let i=1; i<pts.length; i++) ctx.lineTo(toX(pts[i][0]), toY(pts[i][1]));
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; if (dash) ctx.setLineDash(dash); else ctx.setLineDash([]); ctx.stroke(); ctx.setLineDash([]); }
+}
+
+function drawRunwaySplit() {
+  const rw = scene.polygons["跑道"];
+  if (!rw || rw.length < 4) return;
+  const sp = scene.runway_split;
+  if (!sp) return;
+  const nSeg = sp.segments, nLane = sp.lanes;
+  if (nSeg < 2 && nLane < 2) return;
+  const p0 = rw[0], p1 = rw[1], p2 = rw[2], p3 = rw[3];
+  ctx.save();
+  ctx.setLineDash([4,3]);
+  ctx.lineWidth = 1;
+  for (let i = 1; i < nSeg; i++) {
+    const t = i / nSeg;
+    ctx.strokeStyle = "rgba(255,200,50,0.5)";
+    ctx.beginPath();
+    ctx.moveTo(toX(p0[0]+(p1[0]-p0[0])*t), toY(p0[1]+(p1[1]-p0[1])*t));
+    ctx.lineTo(toX(p3[0]+(p2[0]-p3[0])*t), toY(p3[1]+(p2[1]-p3[1])*t));
+    ctx.stroke();
+  }
+  for (let i = 1; i < nLane; i++) {
+    const t = i / nLane;
+    ctx.strokeStyle = "rgba(255,255,255,0.4)";
+    ctx.beginPath();
+    ctx.moveTo(toX(p0[0]+(p3[0]-p0[0])*t), toY(p0[1]+(p3[1]-p0[1])*t));
+    ctx.lineTo(toX(p1[0]+(p2[0]-p1[0])*t), toY(p1[1]+(p2[1]-p1[1])*t));
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  for (let s = 0; s < nSeg; s++) {
+    for (let l = 0; l < nLane; l++) {
+      const sx = p0[0]+(p1[0]-p0[0])*((s+0.5)/nSeg)+(p3[0]-p0[0])*((l+0.5)/nLane);
+      const sy = p0[1]+(p1[1]-p0[1])*((s+0.5)/nSeg)+(p3[1]-p0[1])*((l+0.5)/nLane);
+      ctx.fillStyle = "rgba(255,255,255,0.5)";
+      ctx.font = "9px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("R"+(s+1)+"-"+(l+1), toX(sx), toY(sy));
+      ctx.textAlign = "left";
+    }
+  }
+  ctx.restore();
+}
+
+function drawRoute(pts, color, label) {
+  if (pts.length < 2) return;
+  ctx.beginPath();
+  ctx.moveTo(toX(pts[0][0]), toY(pts[0][1]));
+  for (let i=1; i<pts.length; i++) ctx.lineTo(toX(pts[i][0]), toY(pts[i][1]));
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash([8,5]); ctx.stroke(); ctx.setLineDash([]);
+}
+
+function drawLabel(text, x, y, color) {
+  ctx.fillStyle = color; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(text, toX(x), toY(y));
+  ctx.textAlign = "left";
+}
+
+const COLORS = {
+  hangar: "#888", towing: "#fd7e14", apronTaxi: "#ab47bc",
+  servicing: "#ffca28", waitingService: "#4fc3f7", ready: "#66bb6a",
+  taxiToRunway: "#26c6da", takeoff: "#e94560", departed: "transparent"
+};
+
+function planeState(p, t) {
+  if (!p.depart_sec && p.depart_sec !== 0) return "hangar";
+  if (t < p.depart_sec) return "hangar";
+  if (p.arrive_sec && t < p.arrive_sec) return "towing";
+  if (p.arrive_slot_sec && t < p.arrive_slot_sec) return "apronTaxi";
+  if (p.service_start_sec && t < p.service_start_sec) return "apronTaxi";
+  if (p.service_end_sec && t < p.service_end_sec) return "servicing";
+  if (p.ready_sec && t < p.ready_sec) return "servicing";
+  if (p.takeoff_sec && t < p.takeoff_sec) return "taxiToRunway";
+  if (p.takeoff_sec && t < p.takeoff_sec + 60) return "takeoff";
+  if (p.departed) return "departed";
+  return "ready";
+}
+
+function planePos(p, t) {
+  if (!p.depart_sec && p.depart_sec !== 0) return scene.hangar;
+  if (t < p.depart_sec) return scene.hangar;
+  if (p.arrive_sec && t < p.arrive_sec) {
+    const route = findRoute(p);
+    if (route) {
+      const tt = (t - p.depart_sec) / (p.arrive_sec - p.depart_sec);
+      return interpRoute(route, Math.min(1, tt));
+    }
+    return scene.hangar;
+  }
+  if (p.arrive_slot_sec && t < p.arrive_slot_sec) {
+    const unload = p.unload_point || scene.hangar;
+    const route = findRoute(p);
+    const endP = route ? route[route.length-1] : unload;
+    const slot = p.slot;
+    const tt = (t - p.arrive_sec) / (p.arrive_slot_sec - p.arrive_sec);
+    return [unload[0] + (slot[0]-unload[0])*tt, unload[1] + (slot[1]-unload[1])*tt];
+  }
+  if (p.takeoff_sec && t < p.takeoff_sec) {
+    const slot = p.slot;
+    const channel = p.channel ? scene.channels[p.channel] : null;
+    const runway = scene.polygons["跑道"];
+    if (channel && runway) {
+      const chEntry = channel[0];
+      const chEnd = channel[channel.length-1];
+      const rCenter = [(runway[0][0]+runway[2][0])/2, (runway[0][1]+runway[2][1])/2];
+      const totalDur = p.takeoff_sec - p.ready_sec;
+      const elapsed = t - p.ready_sec;
+      const tt = Math.min(1, elapsed / totalDur);
+      const distSlotToEntry = Math.hypot(chEntry[0]-slot[0], chEntry[1]-slot[1]);
+      const distEntryToEnd = pathLen(channel);
+      const distEndToRunway = Math.hypot(rCenter[0]-chEnd[0], rCenter[1]-chEnd[1]);
+      const totalDist = distSlotToEntry + distEntryToEnd + distEndToRunway;
+      const target = tt * totalDist;
+      if (target < distSlotToEntry) {
+        const st = target / distSlotToEntry;
+        return [slot[0]+(chEntry[0]-slot[0])*st, slot[1]+(chEntry[1]-slot[1])*st];
+      } else if (target < distSlotToEntry + distEntryToEnd) {
+        return interpRoute(channel, (target - distSlotToEntry) / distEntryToEnd);
+      } else {
+        const st = (target - distSlotToEntry - distEntryToEnd) / distEndToRunway;
+        return [chEnd[0]+(rCenter[0]-chEnd[0])*st, chEnd[1]+(rCenter[1]-chEnd[1])*st];
+      }
+    }
+    return slot;
+  }
+  if (p.takeoff_sec && t >= p.takeoff_sec && t < p.takeoff_sec + 60) {
+    const runway = scene.polygons["跑道"];
+    if (runway && runway.length >= 4) {
+      const p0 = runway[0], p1 = runway[1], p3 = runway[3];
+      const longLen = Math.hypot(p1[0]-p0[0], p1[1]-p0[1]);
+      const longDir = [(p1[0]-p0[0])/longLen, (p1[1]-p0[1])/longLen];
+      const tt = (t - p.takeoff_sec) / 60;
+      let laneIdx = 0, segIdx = 0;
+      if (p.runway) {
+        const parts = p.runway.split("-");
+        segIdx = parseInt(parts[0].substring(1)) - 1;
+        laneIdx = parseInt(parts[1]) - 1;
+      }
+      const sp = scene.runway_split;
+      const nSeg = sp ? sp.segments : 1;
+      const nLane = sp ? sp.lanes : 1;
+      const laneT = (laneIdx + 0.5) / nLane;
+      const segStartT = segIdx / nSeg;
+      const startX = p0[0] + (p1[0]-p0[0]) * (segStartT + 0.1/nSeg) + (p3[0]-p0[0]) * laneT;
+      const startY = p0[1] + (p1[1]-p0[1]) * (segStartT + 0.1/nSeg) + (p3[1]-p0[1]) * laneT;
+      const travelDist = longLen * 1.3 * tt;
+      const x = startX + longDir[0] * travelDist;
+      const y = startY + longDir[1] * travelDist;
+      return [x, y];
+    }
+  }
+  return p.slot;
+}
+
+function findRoute(p) {
+  for (const b of batches) {
+    if (b.apron === p.apron && Math.abs(b.depart_sec - p.depart_sec) < 1) {
+      return scene.routes[b.route];
+    }
+  }
+  return null;
+}
+
+function pathLen(pts) {
+  let total = 0;
+  for (let i=1; i<pts.length; i++) total += Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]);
+  return total;
+}
+
+function interpRoute(route, t) {
+  if (!route || route.length < 2) return scene.hangar;
+  let total = 0;
+  const segs = [];
+  for (let i=1; i<route.length; i++) {
+    const d = Math.hypot(route[i][0]-route[i-1][0], route[i][1]-route[i-1][1]);
+    segs.push(d); total += d;
+  }
+  const target = t * total;
+  let acc = 0;
+  for (let i=0; i<segs.length; i++) {
+    if (acc + segs[i] >= target) {
+      const st = (target - acc) / segs[i];
+      return [route[i][0]+(route[i+1][0]-route[i][0])*st, route[i][1]+(route[i+1][1]-route[i][1])*st];
+    }
+    acc += segs[i];
+  }
+  return route[route.length-1];
+}
+
+function drawPlane(x, y, state, id) {
+  if (state === "departed") return;
+  const c = COLORS[state] || "#888";
+  const pw = 5 * scale;
+  const ph = 3 * scale;
+  const minSize = 4;
+  const w = Math.max(minSize, pw);
+  const h = Math.max(minSize, ph);
+  ctx.save();
+  ctx.translate(toX(x), toY(y));
+  ctx.fillStyle = c;
+  ctx.beginPath();
+  ctx.roundRect(-w/2, -h/2, w, h, Math.min(2, w/4));
+  ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,0.4)";
+  ctx.lineWidth = 0.5; ctx.stroke();
+  if (w > 8 && state !== "hangar") {
+    ctx.fillStyle = "#fff"; ctx.font = "bold " + Math.floor(w/2) + "px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(id, 0, Math.floor(h/4)); ctx.textAlign = "left";
+  }
+  ctx.restore();
+}
+
+function drawTowVehicle(x, y, vehicleId, count) {
+  const s = Math.max(8, 10);
+  ctx.save();
+  ctx.translate(toX(x), toY(y));
+  ctx.fillStyle = "#fd7e14";
+  ctx.beginPath();
+  ctx.roundRect(-s/2, -s/2, s, s, 2);
+  ctx.fill();
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 7px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("V" + vehicleId, 0, 2);
+  ctx.textAlign = "left";
+  ctx.restore();
+}
+
+function towVehicleState(batch, t) {
+  if (t < batch.depart_sec) return null;
+  if (t < batch.arrive_sec) return "outbound";
+  if (t < batch.return_sec) return "returning";
+  return null;
+}
+
+function towVehiclePos(batch, t) {
+  const route = scene.routes[batch.route];
+  if (!route) return scene.hangar;
+  if (t < batch.arrive_sec) {
+    const tt = (t - batch.depart_sec) / (batch.arrive_sec - batch.depart_sec);
+    return interpRoute(route, Math.min(1, tt));
+  }
+  if (t < batch.return_sec) {
+    const tt = (t - batch.arrive_sec) / (batch.return_sec - batch.arrive_sec);
+    return interpRoute(route, 1 - Math.min(1, tt));
+  }
+  return scene.hangar;
+}
+
+function drawServiceRing(x, y, progress) {
+  const planeSize = Math.max(4, 5 * scale);
+  const r = planeSize * 1.5;
+  ctx.save();
+  ctx.translate(toX(x), toY(y));
+  ctx.strokeStyle = "#555"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.stroke();
+  ctx.strokeStyle = "#ffca28"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0,0,r,-Math.PI/2,-Math.PI/2+Math.PI*2*progress); ctx.stroke();
+  ctx.restore();
+}
+
+let currentTime = 0;
+let playing = false;
+let speed = 5;
+let lastTs = 0;
+let loggedEvents = new Set();
+
+function fmtClock(sec) {
+  const total = 15*3600 + Math.floor(sec);
+  const h = Math.floor(total/3600)%24;
+  const m = Math.floor(total/60)%60;
+  const s = total%60;
+  return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
+}
+
+function draw() {
+  ctx.clearRect(0,0,cw,ch);
+  ctx.fillStyle = "#0f0f1e"; ctx.fillRect(0,0,cw,ch);
+
+  const pg = scene.polygons;
+  if (pg["机场"]) drawPoly(pg["机场"], "rgba(73,80,87,0.05)", "rgba(73,80,87,0.2)");
+  drawPoly(pg["跑道"], "rgba(83,144,77,0.2)", "#2f9e44", [6,6]);
+  drawRunwaySplit();
+  drawPoly(pg["停机坪1"], "rgba(73,169,194,0.1)", "#1971c2");
+  drawPoly(pg["停机坪2"], "rgba(12,133,153,0.1)", "#0c8599");
+
+  for (const [name, route] of Object.entries(scene.routes)) {
+    let color = "rgba(201,42,42,0.3)";
+    if (name.includes("通道")) color = "#c92a2a";
+    drawRoute(route, color);
+  }
+
+  if (pg["机库"]) drawPoly(pg["机库"], "rgba(253,126,20,0.15)", "#fd7e14");
+
+  const h = scene.hangar;
+  drawLabel("机库", h[0], h[1]+30, "#fd7e14");
+  if (pg["停机坪1"]) {
+    const c = [(pg["停机坪1"][0][0]+pg["停机坪1"][2][0])/2, (pg["停机坪1"][0][1]+pg["停机坪1"][2][1])/2];
+    drawLabel("停机坪1", c[0], c[1]-60, "#1971c2");
+  }
+  if (pg["停机坪2"]) {
+    const c = [(pg["停机坪2"][0][0]+pg["停机坪2"][2][0])/2, (pg["停机坪2"][0][1]+pg["停机坪2"][2][1])/2];
+    drawLabel("停机坪2", c[0], c[1]-60, "#0c8599");
+  }
+  if (pg["跑道"]) {
+    const c = [(pg["跑道"][0][0]+pg["跑道"][2][0])/2, (pg["跑道"][0][1]+pg["跑道"][2][1])/2];
+    drawLabel("跑道", c[0], c[1]+40, "#2f9e44");
+  }
+
+  const t = currentTime;
+  for (const p of planes) {
+    const state = planeState(p, t);
+    if (state === "departed") continue;
+    const pos = planePos(p, t);
+    drawPlane(pos[0], pos[1], state, p.id);
+    if (state === "servicing" && p.service_start_sec && p.service_end_sec) {
+      const prog = Math.min(1, Math.max(0, (t - p.service_start_sec) / (p.service_end_sec - p.service_start_sec)));
+      drawServiceRing(pos[0], pos[1], prog);
+    }
+  }
+
+  for (const b of batches) {
+    const vs = towVehicleState(b, t);
+    if (vs) {
+      const pos = towVehiclePos(b, t);
+      drawTowVehicle(pos[0], pos[1], b.vehicle, b.count);
+    }
+  }
+
+  updateStats(t);
+  document.getElementById("clock").textContent = fmtClock(t);
+  document.getElementById("timeline").value = t;
+  document.getElementById("progress").textContent = Math.round(t/simDuration*100) + "%";
+  logEvents(t);
+}
+
+function updateStats(t) {
+  let hangar=0, towing=0, apronTaxi=0, servicing=0, waiting=0, ready=0, departed=0;
+  for (const p of planes) {
+    const s = planeState(p, t);
+    if (s==="hangar") hangar++;
+    else if (s==="towing") towing++;
+    else if (s==="apronTaxi") {
+      if (p.service_start_sec && t < p.service_start_sec) apronTaxi++;
+    }
+    else if (s==="servicing") servicing++;
+    else if (s==="ready") ready++;
+    else if (s==="taxiToRunway") ready++;
+    else if (s==="takeoff") ready++;
+    else if (s==="departed") departed++;
+  }
+  document.getElementById("s-hangar").textContent = hangar;
+  document.getElementById("s-towing").textContent = towing;
+  document.getElementById("s-taxiing").textContent = apronTaxi;
+  document.getElementById("s-service").textContent = servicing;
+  document.getElementById("s-ready").textContent = ready;
+  document.getElementById("s-departed").textContent = departed;
+}
+
+function logEvents(t) {
+  for (const b of batches) {
+    const key = "dep"+b.id;
+    if (!loggedEvents.has(key) && t >= b.depart_sec) {
+      loggedEvents.add(key);
+      addLog(b.depart_sec, "出库", `车#${b.vehicle} 拖${b.count}架→${b.apron}`, "#fd7e14");
+    }
+  }
+  for (const p of planes) {
+    if (!p.service_start_sec) continue;
+    const key = "svc"+p.id;
+    if (!loggedEvents.has(key) && t >= p.service_start_sec) {
+      loggedEvents.add(key);
+      addLog(p.service_start_sec, "保障", `飞机${p.id} 开始保障`, "#ffca28");
+    }
+    const key2 = "ready"+p.id;
+    if (!loggedEvents.has(key2) && p.ready_sec && t >= p.ready_sec) {
+      loggedEvents.add(key2);
+      addLog(p.ready_sec, "就绪", `飞机${p.id} 保障完成`, "#66bb6a");
+    }
+    const key3 = "takeoff"+p.id;
+    if (!loggedEvents.has(key3) && p.takeoff_sec && t >= p.takeoff_sec) {
+      loggedEvents.add(key3);
+      addLog(p.takeoff_sec, "起飞", `飞机${p.id} 从${p.runway}起飞`, "#e94560");
+    }
+  }
+}
+
+function addLog(sec, tag, msg, color) {
+  const log = document.getElementById("event-log");
+  const div = document.createElement("div");
+  div.className = "ev";
+  div.innerHTML = `<span class="t">${fmtClock(sec)}</span><span class="tag" style="background:${color};color:#fff">${tag}</span>${msg}`;
+  log.insertBefore(div, log.firstChild);
+  while (log.children.length > 50) log.removeChild(log.lastChild);
+}
+
+function togglePlay() {
+  playing = !playing;
+  document.getElementById("btn-play").textContent = playing ? "⏸ 暂停" : "▶ 播放";
+  if (playing) { lastTs = 0; requestAnimationFrame(loop); }
+}
+
+function loop(ts) {
+  if (!playing) return;
+  if (!lastTs) lastTs = ts;
+  const dt = (ts - lastTs) / 1000;
+  lastTs = ts;
+  currentTime += dt * speed;
+  if (currentTime >= simDuration + 300) {
+    currentTime = simDuration + 300;
+    playing = false;
+    document.getElementById("btn-play").textContent = "▶ 播放";
+  }
+  draw();
+  if (playing) requestAnimationFrame(loop);
+}
+
+function onTimeline() {
+  currentTime = parseFloat(document.getElementById("timeline").value);
+  draw();
+}
+function stepFwd() { currentTime = Math.min(simDuration+300, currentTime+5); draw(); }
+function stepBack() { currentTime = Math.max(0, currentTime-5); draw(); }
+function jumpTo(s) { currentTime = s; draw(); }
+function changeSpeed() { speed = parseInt(document.getElementById("speed").value); }
+
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function(x,y,w,h,r) {
+    this.beginPath(); this.moveTo(x+r,y);
+    this.arcTo(x+w,y,x+w,y+h,r); this.arcTo(x+w,y+h,x,y+h,r);
+    this.arcTo(x,y+h,x,y,r); this.arcTo(x,y,x+w,y,r);
+    this.closePath(); return this;
+  };
+}
+
+draw();
+</script>
+</body>
+</html>
