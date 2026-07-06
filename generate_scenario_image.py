@@ -38,7 +38,6 @@ COLORS = {
 # 每个 ItemClass 对应的算法相关参数
 RELEVANT_PARAMS = {
     "JSScnProfile": {"ScnName", "ScnStartTime", "ScnEndTime"},
-    "JSUrbanEnvironment": {"WindCou", "WindVel", "Visibility"},
     "CAAGuardField": {"EntityName", "Position", "Capacity", "AircraftRecs", "AircraftRecCount"},
     "JSPolygon": {"CtrlObjName", "Side", "PointCount", "WayPoint"},
     "JSRoute": {"CtrlObjName", "Side", "PointCount", "WayPoint"},
@@ -182,7 +181,7 @@ def main():
     title = "AirportSim2.xml — 算法相关参数高亮"
     title_font = title_fontset.get(title, bold=True)
     draw.text((margin_x, 16), title, font=title_font, fill=COLORS["header_text"])
-    legend = "黄色底 = 与算法相关的参数（名称、阵营、坐标、容量、机型、数量、时间、气象等）"
+    legend = "黄色底 = 与算法相关的参数（名称、阵营、坐标、容量、机型、数量、时间等）"
     legend_font = fontset.get(legend, bold=False)
     draw.text((margin_x, 48), legend, font=legend_font, fill=COLORS["legend_text"])
 
