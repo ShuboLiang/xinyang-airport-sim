@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>机场飞机调度流程模拟</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: #f5f7fa;
+    color: #333;
+  }
+  #app {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+  h1 { text-align: center; margin-bottom: 8px; }
+  .subtitle { text-align: center; color: #666; margin-bottom: 20px; font-size: 14px; }
+  #wrap {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  canvas {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    max-width: 100%;
+  }
+  #panel {
+    width: 320px;
+    min-width: 280px;
+  }
+  .card {
+    background: #fff;
+    border: 1px solid #e1e4e8;
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .card h3 { margin: 0 0 12px 0; font-size: 15px; color: #1f2937; }
+  .control { margin-bottom: 12px; }
+  .control label { display: block; font-size: 13px; color: #555; margin-bottom: 4px; }
+  .control input[type=range] { width: 100%; }
+  .value { float: right; font-weight: bold; color: #2563eb; }
+  .btns { display: flex; gap: 8px; margin-top: 8px; }
+  button {
+    flex: 1;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    color: #fff;
+    background: #2563eb;
+  }
+  button:disabled { background: #93c5fd; cursor: not-allowed; }
+  #btn-pause { background: #f59e0b; }
+  #btn-reset { background: #6b7280; }
+  .stat { display: flex; justify-content: space-between; margin: 6px 0; font-size: 13px; }
+  .stat b { color: #111; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .note {
+    font-size: 12px;
+    color: #666;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>✈️ 机场飞机调度流程模拟</h1>
+  <p class="subtitle">机库 → 牵引车 → 停机坪保障 → 通道 → 跑道起飞</p>
+
+  <div id="wrap">
+    <canvas id="sim" width="1000" height="600"></canvas>
+
+    <div id="panel">
+      <div class="card">
+        <h3>⚙️ 参数设置</h3>
+        <div class="control">
+          <label>飞机总数 <span class="value" id="val-planes">12</span></label>
+          <input id="planes" type="range" min="4" max="40" value="12">
+        </div>
+        <div class="control">
+          <label>牵引车单次最多拖 <span class="value" id="val-tow">4</span> 架</label>
+          <input id="tow-capacity" type="range" min="1" max="8" value="4">
+        </div>
+        <div class="control">
+          <label>停机坪保障时长 <span class="value" id="val-service">5</span> 秒</label>
+          <input id="service-time" type="range" min="2" max="15" value="5">
+        </div>
+        <div class="control">
+          <label>跑道占用时长 <span class="value" id="val-runway">3</span> 秒</label>
+          <input id="runway-time" type="range" min="1" max="8" value="3">
+        </div>
+        <div class="control">
+          <label>模拟速度 <span class="value" id="val-speed">1.0</span>x</label>
+          <input id="speed" type="range" min="0.5" max="3" step="0.5" value="1">
+        </div>
+        <div class="btns">
+          <button id="btn-start">开始</button>
+          <button id="btn-pause" disabled>暂停</button>
+          <button id="btn-reset">重置</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>📊 实时统计</h3>
+        <div class="stat"><span>已起飞</span><b id="stat-done">0</b></div>
+        <div class="stat"><span>保障中</span><b id="stat-service">0</b></div>
+        <div class="stat"><span>待牵引</span><b id="stat-hangar">0</b></div>
+        <div class="stat"><span>去跑道/排队</span><b id="stat-runway">0</b></div>
+        <div class="stat"><span>仿真耗时</span><b id="stat-time">0.0s</b></div>
+      </div>
+
+      <div class="card">
+        <h3>🎨 图例</h3>
+        <div class="legend">
+          <div class="legend-item"><div class="dot" style="background:#3b82f6"></div>机库内飞机</div>
+          <div class="legend-item"><div class="dot" style="background:#f97316"></div>牵引中</div>
+          <div class="legend-item"><div class="dot" style="background:#22c55e"></div>保障中</div>
+          <div class="legend-item"><div class="dot" style="background:#a855f7"></div>去跑道</div>
+          <div class="legend-item"><div class="dot" style="background:#ef4444"></div>跑道起飞</div>
+        </div>
+      </div>
+
+      <div class="card note">
+        <strong>💡 说明</strong><br>
+        1. 牵引车从机库一次最多拖走设定架数。<br>
+        2. 到停机坪后每架飞机单独“保障”（加油、检查等）。<br>
+        3. 保障完成后经通道滑向跑道排队。<br>
+        4. 跑道一次只能有一架飞机占用，占用结束后起飞。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('sim');
+const ctx = canvas.getContext('2d');
+
+// 区域定义
+const HANGAR = { x: 60, y: 200, w: 140, h: 220, label: '机库', color: '#dbeafe' };
+const APRON1 = { x: 320, y: 90,  w: 220, h: 170, label: '停机坪1', color: '#dcfce7' };
+const APRON2 = { x: 320, y: 340, w: 220, h: 170, label: '停机坪2', color: '#dcfce7' };
+const RUNWAY = { x: 720, y: 220, w: 240, h: 90, label: '跑道', color: '#f3f4f6' };
+const TOWER  = { x: 820, y: 60,  w: 60,  h: 60,  label: '塔台', color: '#fef3c7' };
+
+const CONTROLS = {
+  planes: document.getElementById('planes'),
+  tow: document.getElementById('tow-capacity'),
+  service: document.getElementById('service-time'),
+  runway: document.getElementById('runway-time'),
+  speed: document.getElementById('speed'),
+};
+const LABELS = {
+  planes: document.getElementById('val-planes'),
+  tow: document.getElementById('val-tow'),
+  service: document.getElementById('val-service'),
+  runway: document.getElementById('val-runway'),
+  speed: document.getElementById('val-speed'),
+};
+const STATS = {
+  done: document.getElementById('stat-done'),
+  service: document.getElementById('stat-service'),
+  hangar: document.getElementById('stat-hangar'),
+  runway: document.getElementById('stat-runway'),
+  time: document.getElementById('stat-time'),
+};
+const BTNS = {
+  start: document.getElementById('btn-start'),
+  pause: document.getElementById('btn-pause'),
+  reset: document.getElementById('btn-reset'),
+};
+
+let planes = [];
+let towTruck = null;
+let simTime = 0;
+let running = false;
+let lastFrame = 0;
+let runwayOccupiedUntil = 0;
+
+function formatId(i) {
+  return 'AC' + String(i + 1).padStart(3, '0');
+}
+
+function init() {
+  const n = +CONTROLS.planes.value;
+  planes = [];
+  for (let i = 0; i < n; i++) {
+    planes.push({
+      id: formatId(i),
+      state: 'hangar',
+      x: HANGAR.x + 20 + (i % 5) * 22,
+      y: HANGAR.y + 30 + Math.floor(i / 5) * 26,
+      targetX: null,
+      targetY: null,
+      apron: null,
+      serviceDoneAt: 0,
+      progress: 0,
+    });
+  }
+  towTruck = { x: HANGAR.x + HANGAR.w - 50, y: HANGAR.y + HANGAR.h / 2, loaded: [], target: null };
+  simTime = 0;
+  runwayOccupiedUntil = 0;
+  running = false;
+  lastFrame = 0;
+  updateStats();
+  draw();
+}
+
+function stateColor(state) {
+  switch (state) {
+    case 'hangar': return '#3b82f6';
+    case 'towing': return '#f97316';
+    case 'service': return '#22c55e';
+    case 'to_runway': return '#a855f7';
+    case 'runway': return '#ef4444';
+    case 'done': return '#9ca3af';
+  }
+  return '#333';
+}
+
+function drawZone(z) {
+  ctx.fillStyle = z.color;
+  ctx.strokeStyle = '#9ca3af';
+  ctx.lineWidth = 2;
+  ctx.fillRect(z.x, z.y, z.w, z.h);
+  ctx.strokeRect(z.x, z.y, z.w, z.h);
+  ctx.fillStyle = '#374151';
+  ctx.font = 'bold 15px Microsoft YaHei';
+  ctx.textAlign = 'center';
+  ctx.fillText(z.label, z.x + z.w / 2, z.y - 10);
+}
+
+function drawPlane(p) {
+  if (p.state === 'done') return;
+  const r = 10;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+  ctx.fillStyle = stateColor(p.state);
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = '#fff';
+  ctx.font = '10px Microsoft YaHei';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(p.id.slice(-2), p.x, p.y);
+}
+
+function drawTowTruck() {
+  const t = towTruck;
+  ctx.fillStyle = '#f59e0b';
+  ctx.strokeStyle = '#b45309';
+  ctx.lineWidth = 2;
+  const w = 50 + t.loaded.length * 18;
+  ctx.fillRect(t.x, t.y - 18, w, 36);
+  ctx.strokeRect(t.x, t.y - 18, w, 36);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 12px Microsoft YaHei';
+  ctx.textAlign = 'left';
+  ctx.fillText('牵引车', t.x + 6, t.y + 4);
+
+  // 拖着的飞机
+  t.loaded.forEach((p, i) => {
+    p.x = t.x + 45 + i * 18;
+    p.y = t.y;
+    drawPlane(p);
+  });
+}
+
+function drawArrow(x1, y1, x2, y2, color) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - 10 * Math.cos(angle - 0.5), y2 - 10 * Math.sin(angle - 0.5));
+  ctx.lineTo(x2 - 10 * Math.cos(angle + 0.5), y2 - 10 * Math.sin(angle + 0.5));
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 通道
+  drawArrow(APRON1.x + APRON1.w, APRON1.y + APRON1.h / 2, RUNWAY.x, RUNWAY.y + 25, '#c084fc');
+  drawArrow(APRON2.x + APRON2.w, APRON2.y + APRON2.h / 2, RUNWAY.x, RUNWAY.y + 65, '#c084fc');
+
+  drawZone(HANGAR);
+  drawZone(APRON1);
+  drawZone(APRON2);
+  drawZone(RUNWAY);
+  drawZone(TOWER);
+
+  // 塔台文字
+  ctx.fillStyle = '#92400e';
+  ctx.font = 'bold 13px Microsoft YaHei';
+  ctx.textAlign = 'center';
+  ctx.fillText('塔台', TOWER.x + TOWER.w / 2, TOWER.y + TOWER.h / 2 + 5);
+
+  // 画飞机
+  planes.forEach(p => {
+    if (!towTruck.loaded.includes(p)) drawPlane(p);
+  });
+
+  // 牵引车
+  drawTowTruck();
+}
+
+function move(obj, tx, ty, speed, dt) {
+  const dx = tx - obj.x;
+  const dy = ty - obj.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 2) return true;
+  const step = speed * dt;
+  obj.x += (dx / dist) * Math.min(step, dist);
+  obj.y += (dy / dist) * Math.min(step, dist);
+  return false;
+}
+
+function freeApronSlot(apron) {
+  const slotW = 30, slotH = 30;
+  const cols = 5, rows = 4;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const sx = apron.x + 20 + c * slotW;
+      const sy = apron.y + 25 + r * slotH;
+      const occupied = planes.some(p =>
+        p.state === 'service' && p.apron === apron && Math.hypot(p.x - sx, p.y - sy) < 5
+      );
+      if (!occupied) return { x: sx, y: sy };
+    }
+  }
+  return null;
+}
+
+function chooseApron() {
+  if (freeApronSlot(APRON1)) return APRON1;
+  if (freeApronSlot(APRON2)) return APRON2;
+  return null;
+}
+
+function update(dt) {
+  const speed = +CONTROLS.speed.value;
+  dt *= speed;
+  simTime += dt;
+
+  // 跑道处理：找已到达跑道排队的飞机
+  const runwayQueue = planes.filter(p => p.state === 'runway');
+  if (runwayQueue.length > 0 && simTime >= runwayOccupiedUntil) {
+    const p = runwayQueue[0];
+    runwayOccupiedUntil = simTime + (+CONTROLS.runway.value);
+    p.state = 'done';
+    p.x = RUNWAY.x + RUNWAY.w + 40;
+    p.y = RUNWAY.y + RUNWAY.h / 2 - 60;
+  }
+
+  // 保障完成 → 去跑道
+  planes.filter(p => p.state === 'service' && simTime >= p.serviceDoneAt).forEach(p => {
+    p.state = 'to_runway';
+    p.targetX = RUNWAY.x + 20 + Math.random() * 40;
+    p.targetY = RUNWAY.y + (p.apron === APRON1 ? 25 : 65);
+  });
+
+  // 去跑道的移动
+  planes.filter(p => p.state === 'to_runway').forEach(p => {
+    if (move(p, p.targetX, p.targetY, 120, dt)) {
+      p.state = 'runway';
+    }
+  });
+
+  // 牵引车逻辑
+  const hangarPlanes = planes.filter(p => p.state === 'hangar');
+  if (towTruck.loaded.length === 0) {
+    if (hangarPlanes.length > 0) {
+      const cap = +CONTROLS.tow.value;
+      const batch = hangarPlanes.slice(0, cap);
+      const apron = chooseApron();
+      if (apron) {
+        towTruck.loaded = batch;
+        batch.forEach(p => p.state = 'towing');
+        towTruck.target = apron;
+      }
+    }
+  } else {
+    const apron = towTruck.target;
+    const tx = apron.x + 20;
+    const ty = apron.y + apron.h / 2;
+    if (move(towTruck, tx, ty, 90, dt)) {
+      // 卸载飞机到停机坪
+      towTruck.loaded.forEach(p => {
+        const slot = freeApronSlot(apron);
+        if (slot) {
+          p.x = slot.x;
+          p.y = slot.y;
+          p.state = 'service';
+          p.apron = apron;
+          p.serviceDoneAt = simTime + (+CONTROLS.service.value);
+        }
+      });
+      towTruck.loaded = [];
+      towTruck.target = null;
+    }
+  }
+
+  // 牵引车空载返回机库
+  if (towTruck.loaded.length === 0 && !towTruck.target && hangarPlanes.length > 0) {
+    const hx = HANGAR.x + HANGAR.w - 50;
+    const hy = HANGAR.y + HANGAR.h / 2;
+    if (move(towTruck, hx, hy, 90, dt)) {
+      // 已回到机库，下轮会重新装车
+    }
+  }
+
+  updateStats();
+}
+
+function updateStats() {
+  const counts = {
+    hangar: planes.filter(p => p.state === 'hangar').length,
+    service: planes.filter(p => p.state === 'service').length,
+    runway: planes.filter(p => ['to_runway', 'runway'].includes(p.state)).length,
+    done: planes.filter(p => p.state === 'done').length,
+  };
+  STATS.hangar.textContent = counts.hangar;
+  STATS.service.textContent = counts.service;
+  STATS.runway.textContent = counts.runway;
+  STATS.done.textContent = counts.done;
+  STATS.time.textContent = simTime.toFixed(1) + 's';
+}
+
+function loop(timestamp) {
+  if (!running) return;
+  if (!lastFrame) lastFrame = timestamp;
+  const dt = (timestamp - lastFrame) / 1000;
+  lastFrame = timestamp;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// 事件绑定
+Object.keys(CONTROLS).forEach(key => {
+  CONTROLS[key].addEventListener('input', () => {
+    LABELS[key].textContent = CONTROLS[key].value;
+    if (key === 'planes' && !running) init();
+  });
+});
+
+BTNS.start.addEventListener('click', () => {
+  if (!running) {
+    running = true;
+    lastFrame = 0;
+    BTNS.start.disabled = true;
+    BTNS.pause.disabled = false;
+    requestAnimationFrame(loop);
+  }
+});
+
+BTNS.pause.addEventListener('click', () => {
+  running = false;
+  BTNS.start.disabled = false;
+  BTNS.pause.disabled = true;
+});
+
+BTNS.reset.addEventListener('click', () => {
+  running = false;
+  BTNS.start.disabled = false;
+  BTNS.pause.disabled = true;
+  init();
+});
+
+init();
+</script>
+</body>
+</html>
