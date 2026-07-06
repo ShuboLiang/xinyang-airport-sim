@@ -15,6 +15,8 @@ OUT_PATH = Path("AirportSim2_scenario.png")
 
 FONT_PATH = Path("C:/Windows/Fonts/consola.ttf")
 BOLD_FONT_PATH = Path("C:/Windows/Fonts/consolab.ttf")
+FALLBACK_FONT_PATH = Path("C:/Windows/Fonts/msyh.ttc")
+FALLBACK_BOLD_FONT_PATH = Path("C:/Windows/Fonts/msyhbd.ttc")
 FONT_SIZE = 14
 
 # 配色（VS Code 暗色风格）
@@ -41,6 +43,23 @@ RELEVANT_PARAMS = {
     "JSPolygon": {"CtrlObjName", "Side", "PointCount", "WayPoint"},
     "JSRoute": {"CtrlObjName", "Side", "PointCount", "WayPoint"},
 }
+
+
+class FontSet:
+    """管理代码字体与中文回退字体。"""
+    def __init__(self, size):
+        self.regular = ImageFont.truetype(str(FONT_PATH), size)
+        self.bold = ImageFont.truetype(str(BOLD_FONT_PATH), size)
+        self.fallback = ImageFont.truetype(str(FALLBACK_FONT_PATH), size, index=0)
+        self.fallback_bold = ImageFont.truetype(str(FALLBACK_BOLD_FONT_PATH), size, index=0)
+
+    def needs_fallback(self, text):
+        return any(ord(ch) > 127 for ch in text)
+
+    def get(self, text, bold=False):
+        if self.needs_fallback(text):
+            return self.fallback_bold if bold else self.fallback
+        return self.bold if bold else self.regular
 
 
 def token_color(ttype):
@@ -109,15 +128,19 @@ def highlight_spans(line, current_class):
     return spans
 
 
+def span_width(fontset, text, bold):
+    return fontset.get(text, bold).getlength(text)
+
+
 def main():
-    font = ImageFont.truetype(str(FONT_PATH), FONT_SIZE)
-    bold_font = ImageFont.truetype(str(BOLD_FONT_PATH), FONT_SIZE)
+    fontset = FontSet(FONT_SIZE)
+    title_fontset = FontSet(18)
 
     lines = XML_PATH.read_text(encoding="utf-8").splitlines()
     n_lines = len(lines)
 
     # 计算行号宽度
-    line_num_width = font.getlength(str(n_lines)) + 24
+    line_num_width = fontset.regular.getlength(str(n_lines)) + 24
 
     # 先遍历一遍，确定图片尺寸
     current_class = None
@@ -141,7 +164,7 @@ def main():
 
         spans = highlight_spans(raw_line, current_class)
         line_data.append((spans, clear_after))
-        w = margin_x + line_num_width + sum(font.getlength(t) for t, _, _, _ in spans) + margin_x
+        w = margin_x + line_num_width + sum(span_width(fontset, t, b) for t, _, _, b in spans) + margin_x
         if w > max_width:
             max_width = w
 
@@ -156,25 +179,27 @@ def main():
 
     # 绘制标题栏
     draw.rectangle([0, 0, width, header_height], fill=COLORS["header_bg"])
-    title_font = ImageFont.truetype(str(BOLD_FONT_PATH), 18)
-    draw.text((margin_x, 16), "AirportSim2.xml — 算法相关参数高亮", font=title_font, fill=COLORS["header_text"])
+    title = "AirportSim2.xml — 算法相关参数高亮"
+    title_font = title_fontset.get(title, bold=True)
+    draw.text((margin_x, 16), title, font=title_font, fill=COLORS["header_text"])
     legend = "黄色底 = 与算法相关的参数（名称、阵营、坐标、容量、机型、数量、时间、气象等）"
-    draw.text((margin_x, 48), legend, font=font, fill=COLORS["legend_text"])
+    legend_font = fontset.get(legend, bold=False)
+    draw.text((margin_x, 48), legend, font=legend_font, fill=COLORS["legend_text"])
 
     # 绘制代码
     y = header_height + margin_y
     for idx, (spans, _) in enumerate(line_data, start=1):
         # 行号
-        draw.text((margin_x, y), str(idx), font=font, fill=COLORS["line_number"])
+        draw.text((margin_x, y), str(idx), font=fontset.regular, fill=COLORS["line_number"])
 
         x = margin_x + line_num_width
         for text, fg, bg, bold in spans:
-            w = font.getlength(text)
+            f = fontset.get(text, bold)
+            w = f.getlength(text)
             if bg:
                 # 画高亮背景
                 draw.rectangle([x, y, x + w, y + line_height], fill=bg)
             # 绘制文字
-            f = bold_font if bold else font
             draw.text((x, y), text, font=f, fill=fg)
             x += w
 
