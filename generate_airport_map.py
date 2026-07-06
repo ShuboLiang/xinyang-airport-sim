@@ -27,6 +27,24 @@ def parse_waypoints(item):
     return pts
 
 
+def parse_params(item):
+    """提取 Item 下所有 Parameter，WayPoint 收集为列表并截取经纬度。"""
+    params = {}
+    for p in item.findall("Parameter"):
+        name = p.get("Name")
+        value = p.get("Value", "")
+        if name == "WayPoint":
+            params.setdefault(name, [])
+            parts = value.split(",")
+            if len(parts) >= 2:
+                params[name].append(f"{parts[0].strip()}, {parts[1].strip()}")
+            else:
+                params[name].append(value)
+        else:
+            params[name] = value
+    return params
+
+
 def centroid(coords):
     lat = sum(c[0] for c in coords) / len(coords)
     lon = sum(c[1] for c in coords) / len(coords)
@@ -51,6 +69,7 @@ for item in time_node.findall("Item"):
             "side": get_param(item, "Side", ""),
             "coords": coords,
             "centroid": centroid(coords),
+            "params": parse_params(item),
         })
     elif cls == "JSRoute":
         coords = parse_waypoints(item)
@@ -59,6 +78,7 @@ for item in time_node.findall("Item"):
             "side": get_param(item, "Side", ""),
             "coords": coords,
             "centroid": centroid(coords),
+            "params": parse_params(item),
         })
     elif cls == "CAAGuardField":
         pos = get_param(item, "Position", "0,0,0").split(",")
@@ -70,6 +90,7 @@ for item in time_node.findall("Item"):
             "count": get_param(item, "AircraftRecCount", "-"),
             "ac_type": get_param(item, "AircraftRecs", "-"),
             "capacity": get_param(item, "Capacity", "-"),
+            "params": parse_params(item),
         })
     elif cls == "JSScnProfile":
         meta["scn_name"] = get_param(item, "ScnName", "Untitled")
@@ -140,6 +161,26 @@ html = f'''<!DOCTYPE html>
     color: #c92a2a;
     white-space: nowrap;
   }}
+  .leaflet-popup-content {{ margin: 10px 12px; }}
+  .popup-title {{
+    font-weight: bold;
+    font-size: 14px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid #dee2e6;
+    padding-bottom: 4px;
+  }}
+  .popup-table {{
+    border-collapse: collapse;
+    font-size: 12px;
+    max-width: 320px;
+  }}
+  .popup-table td {{
+    padding: 3px 6px;
+    vertical-align: top;
+    border-bottom: 1px solid #e9ecef;
+  }}
+  .popup-table td:first-child {{ color: #495057; white-space: nowrap; font-weight: 500; }}
+  .popup-table td:last-child {{ word-break: break-all; }}
 </style>
 </head>
 <body>
@@ -170,11 +211,36 @@ L.tileLayer('https://{{s}}.tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
 
 const allLayers = [];
 
+function escapeHtml(text) {{
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}}
+
+function buildPopup(title, params, extraRows = {{}}) {{
+  let html = `<div class="popup-title">${{escapeHtml(title)}}</div>`;
+  html += '<table class="popup-table">';
+  for (const [key, val] of Object.entries(params)) {{
+    if (key === 'WayPoint') {{
+      if (Array.isArray(val) && val.length) {{
+        const pts = val.map((pt, i) => `点${{i + 1}}: ${{escapeHtml(String(pt))}}`).join('<br>');
+        html += `<tr><td>${{key}}</td><td>${{pts}}</td></tr>`;
+      }}
+    }} else {{
+      html += `<tr><td>${{key}}</td><td>${{escapeHtml(String(val))}}</td></tr>`;
+    }}
+  }}
+  for (const [key, val] of Object.entries(extraRows)) {{
+    html += `<tr><td>${{key}}</td><td>${{escapeHtml(String(val))}}</td></tr>`;
+  }}
+  html += '</table>';
+  return html;
+}}
+
 polygons.forEach(p => {{
   const style = styleMap[p.name] || {{ color: '#495057', fillColor: '#e9ecef', fillOpacity: 0.3, weight: 2 }};
-  const poly = L.polygon(p.coords, style).addTo(map).bindPopup(
-    `<b>${{p.name}}</b><br>阵营：红方（Side=${{p.side}}）`
-  );
+  const popup = buildPopup(`多边形：${{p.name}}`, p.params, {{ '类型': p.name, '阵营': '红方（Side=' + p.side + '）' }});
+  const poly = L.polygon(p.coords, style).addTo(map).bindPopup(popup, {{ maxWidth: 360 }});
   allLayers.push(poly);
 
   L.marker(p.centroid, {{
@@ -189,7 +255,8 @@ polygons.forEach(p => {{
 }});
 
 routes.forEach(r => {{
-  const line = L.polyline(r.coords, routeStyle).addTo(map).bindPopup(r.name);
+  const popup = buildPopup(`路线：${{r.name}}`, r.params, {{ '类型': r.name, '阵营': '红方（Side=' + r.side + '）' }});
+  const line = L.polyline(r.coords, routeStyle).addTo(map).bindPopup(popup, {{ maxWidth: 360 }});
   allLayers.push(line);
 
   L.marker(r.centroid, {{
@@ -204,9 +271,8 @@ routes.forEach(r => {{
 }});
 
 points.forEach(p => {{
-  const marker = L.marker([p.lat, p.lon]).addTo(map).bindPopup(
-    `<b>${{p.name}}</b><br>机型：${{p.ac_type}}<br>数量：${{p.count}}<br>容量：${{p.capacity}}<br>阵营：红方（Side=${{p.side}}）`
-  );
+  const popup = buildPopup(`实体：${{p.name}}`, p.params);
+  const marker = L.marker([p.lat, p.lon]).addTo(map).bindPopup(popup, {{ maxWidth: 360 }});
   allLayers.push(marker);
 }});
 
