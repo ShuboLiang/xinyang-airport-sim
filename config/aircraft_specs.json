@@ -1,0 +1,20 @@
+{
+  "CUAV": {
+    "length_m": 4.0,
+    "width_m": 6.0,
+    "service_time_s": 600.0,
+    "taxi_speed_ms": 5.0
+  },
+  "UAV": {
+    "length_m": 3.5,
+    "width_m": 5.0,
+    "service_time_s": 480.0,
+    "taxi_speed_ms": 4.5
+  },
+  "FIGHTER": {
+    "length_m": 15.0,
+    "width_m": 10.0,
+    "service_time_s": 900.0,
+    "taxi_speed_ms": 8.0
+  }
+}

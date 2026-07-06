@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="GB2312"?>
+<Simulation>
+  <Scenario>
+    <Time Value="0">
+      <Item ItemClass="JSScnProfile" Name="" ID="0">
+        <Parameter Name="ScnName" Value="Untitled"/>
+        <Parameter Name="OutLine" Value=""/>
+        <Parameter Name="ScnStartTime" Value="2026,6,27,15,0,0"/>
+        <Parameter Name="ScnEndTime" Value="2026,6,27,16,0,0"/>
+        <Parameter Name="ScnRunN" Value="1"/>
+        <Parameter Name="UseRandomSeed" Value="0"/>
+        <Parameter Name="RandomSeed" Value="0"/>
+        <Parameter Name="T" Value="0"/>
+        <Parameter Name="SimNetworkComm" Value="0"/>
+        <!---->
+        <!--·ÂÕæÇøÓò:¾ØÐÎÇøÓò-->
+        <Parameter Name="WayPoint" Value="0,0,0"/>
+        <Parameter Name="WayPoint" Value="0,0,0"/>
+        <Parameter Name="WayPoint" Value="0,0,0"/>
+        <Parameter Name="WayPoint" Value="0,0,0"/>
+      </Item>
+      <!---->
+      <!--»·¾³ÐÅÏ¢-->
+      <Item ItemClass="JSUrbanEnvironment" Name="default" ID="0">
+        <Parameter Name="EnvObjName" Value="Env_All"/>
+        <Parameter Name="Name" Value="default"/>
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/>
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/>
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/>
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/>
+        <Parameter Name="SeaStateLevel" Value="2" Editable="1"/>
+        <Parameter Name="WindCou" Value="290" Editable="1"/>
+        <Parameter Name="WindVel" Value="15" Editable="1"/>
+        <Parameter Name="Polygon" Value="" Editable="1"/>
+        <Parameter Name="Precipitation" Value="0" Editable="1"/>
+        <Parameter Name="Intensity" Value="30" Editable="1"/>
+        <Parameter Name="Visibility" Value="30000" Editable="1"/>
+        <Parameter Name="AveragePressure" Value="0" Editable="1"/>
+        <Parameter Name="AverageTemperature" Value="0" Editable="1"/>
+        <Parameter Name="AverageHumidity" Value="0" Editable="1"/>
+        <Parameter Name="PrecipitationNear" Value="0" Editable="1"/>
+        <Parameter Name="PrecipitationFar" Value="0" Editable="1"/>
+        <Parameter Name="SeaLevel" Value="0" Editable="1"/>
+        <Parameter Name="CloudLayerType" Value="0" Editable="1"/>
+        <Parameter Name="LightIntensity" Value="0" Editable="1"/>
+        <Parameter Name="Weather" Value="1" Editable="1"/>
+      </Item>
+      <Item ItemClass="JSEnvironment" Name="global_environment" ID="0">
+        <Parameter Name="EnvObjName" Value="Env_All"/>
+        <Parameter Name="Name" Value="global_environment"/>
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/>
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/>
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/>
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/>
+        <Parameter Name="SeaStateLevel" Value="0" Editable="1"/>
+        <Parameter Name="WindCou" Value="0" Editable="1"/>
+        <Parameter Name="WindVel" Value="0" Editable="1"/>
+        <Parameter Name="Polygon" Value="" Editable="1"/>
+        <Parameter Name="Precipitation" Value="0" Editable="1"/>
+        <Parameter Name="Intensity" Value="30" Editable="1"/>
+        <Parameter Name="Visibility" Value="30000" Editable="1"/>
+        <Parameter Name="AveragePressure" Value="0" Editable="1"/>
+        <Parameter Name="AverageTemperature" Value="0" Editable="1"/>
+        <Parameter Name="AverageHumidity" Value="0" Editable="1"/>
+        <Parameter Name="PrecipitationNear" Value="0" Editable="1"/>
+        <Parameter Name="PrecipitationFar" Value="0" Editable="1"/>
+        <Parameter Name="SeaLevel" Value="0" Editable="1"/>
+        <Parameter Name="CloudLayerType" Value="0" Editable="1"/>
+        <Parameter Name="LightIntensity" Value="0" Editable="1"/>
+        <Parameter Name="Weather" Value="1" Editable="1"/>
+      </Item>
+      <!--µç´ÅÐÅÏ¢-->
+      <!---->
+      <!---->
+      <!---->
+      <!--ºì·½³õÊ¼Ì¬ÊÆ-->
+      <Item ItemClass="CAAGuardField" Name="" ID="-1">
+        <Parameter Name="Side" Value="1" Editable=""/>
+        <Parameter Name="Supply" Value="0" Editable=""/>
+        <Parameter Name="EntityName" Value="»ú¿â 1" Editable=""/>
+        <Parameter Name="Marking" Value="Def" Editable=""/>
+        <Parameter Name="HitPoint" Value="100" Editable=""/>
+        <Parameter Name="Level" Value="1" Editable=""/>
+        <Parameter Name="ReportToSuperior" Value="0" Editable=""/>
+        <Parameter Name="InformToSubordinates" Value="0" Editable=""/>
+        <Parameter Name="InformationReleaseCycle" Value="0" Editable=""/>
+        <Parameter Name="JoinCommNetwork" Value="0" Editable=""/>
+        <Parameter Name="Position" Value="25.613999045440,119.464985100882,11.517024993896" Editable=""/>
+        <Parameter Name="Velocity" Value="0" Editable=""/>
+        <Parameter Name="Heading" Value="0" Editable=""/>
+        <Parameter Name="Pitch" Value="0" Editable=""/>
+        <Parameter Name="Roll" Value="0" Editable=""/>
+        <Parameter Name="Embarkation" Value="-1" Editable=""/>
+        <Parameter Name="RoE" Value="1,4,2,1,0,0,0,0,1,1" Editable=""/>
+        <Parameter Name="UseExternDataFile" Value="0" Editable=""/>
+        <Parameter Name="ExternDataStep" Value="0" Editable=""/>
+        <Parameter Name="IsRecSelfMoveData" Value="0" Editable=""/>
+        <Parameter Name="IsRecSelfTrackData" Value="0" Editable=""/>
+        <Parameter Name="IsRecSelfSensorDetectData" Value="0" Editable=""/>
+        <Parameter Name="IsRecSelfWeaponEngageData" Value="0" Editable=""/>
+        <Parameter Name="IsRecSelfWeaponResourceData" Value="0" Editable=""/>
+        <Parameter Name="IsRecSelfTaskData" Value="0" Editable=""/>
+        <Parameter Name="IsRecSelfCommData" Value="0" Editable=""/>
+        <Parameter Name="IsRecSelfJamData" Value="0" Editable=""/>
+        <Parameter Name="IsRecSelfWeaponMoveData" Value="0" Editable=""/>
+        <Parameter Name="RecSample" Value="1" Editable=""/>
+        <Parameter Name="Capacity" Value="100" Editable=""/>
+        <Parameter Name="AircraftRecs" Value="CUAV" Editable=""/>
+        <Parameter Name="AircraftRecCount" Value="90" Editable=""/>
+        <Parameter Name="GuardRadius" Value="0" Editable=""/>
+        <Parameter Name="DeployV" Value="" Editable="1"/>
+        <Parameters Name="" Value="CarryV" Editable="">
+          <Parameter Name="carryvCreate" Value="" Editable=""/>
+          <Parameter Name="carryvType" Value="" Editable=""/>
+        </Parameters>
+      </Item>
+      <!---->
+      <!---->
+      <!---->
+      <!--À¶·½³õÊ¼Ì¬ÊÆ-->
+      <!---->
+      <!---->
+      <!---->
+      <!--ÖÐÁ¢³õÊ¼Ì¬ÊÆ-->
+      <!---->
+      <!---->
+      <!---->
+      <!--ÆäËû³õÊ¼Ì¬ÊÆ-->
+      <!---->
+      <!---->
+      <!---->
+      <!--¿ØÖÆ¶ÔÏóÐÅÏ¢-->
+      <Item ItemClass="JSPolygon" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/>
+        <Parameter Name="CtrlObjName" Value="»ú³¡"/>
+        <Parameter Name="PointCount" Value="4"/>
+        <Parameter Name="WayPoint" Value="25.6138142585,119.463370958,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6232799449,119.473141285,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6184116919,119.47847784,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6090361822,119.468720872,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="clampToTerrain" Value="1"/>
+      </Item>
+      <Item ItemClass="JSPolygon" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/>
+        <Parameter Name="CtrlObjName" Value="»ú¿â"/>
+        <Parameter Name="PointCount" Value="4"/>
+        <Parameter Name="WayPoint" Value="25.6138400909,119.464229661,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6148964682,119.465269496,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6143062391,119.465933364,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6132493579,119.464892126,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="clampToTerrain" Value="1"/>
+      </Item>
+      <Item ItemClass="JSPolygon" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/>
+        <Parameter Name="CtrlObjName" Value="Í£»úÆº1"/>
+        <Parameter Name="PointCount" Value="4"/>
+        <Parameter Name="WayPoint" Value="25.6153618886,119.467355083,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6184838787,119.470649959,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6177306475,119.471444703,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6146305349,119.468179859,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="clampToTerrain" Value="1"/>
+      </Item>
+      <Item ItemClass="JSPolygon" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/>
+        <Parameter Name="CtrlObjName" Value="Í£»úÆº2"/>
+        <Parameter Name="PointCount" Value="4"/>
+        <Parameter Name="WayPoint" Value="25.6190459545,119.471200968,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6215859073,119.4739346,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6208066816,119.474851848,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6182491077,119.472080022,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="clampToTerrain" Value="1"/>
+      </Item>
+      <Item ItemClass="JSRoute" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/>
+        <Parameter Name="CtrlObjName" Value="Â·Ïß 2"/>
+        <Parameter Name="VisiblePeriod" Value=""/>
+        <Parameter Name="PointCount" Value="3"/>
+        <Parameter Name="WayPoint" Value="25.6137919026,119.465404464,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6135385524,119.466111402,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.615024619,119.467708954,0,0,0,0,0,0,0,0,0"/>
+      </Item>
+      <Item ItemClass="JSRoute" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/>
+        <Parameter Name="CtrlObjName" Value="Â·Ïß 3"/>
+        <Parameter Name="VisiblePeriod" Value=""/>
+        <Parameter Name="PointCount" Value="4"/>
+        <Parameter Name="WayPoint" Value="25.6137464776,119.465422365,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6132843137,119.466370205,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6183000695,119.471953337,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.618724845,119.471500685,0,0,0,0,0,0,0,0,0"/>
+      </Item>
+      <Item ItemClass="JSRoute" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/>
+        <Parameter Name="CtrlObjName" Value="Â·Ïß 4"/>
+        <Parameter Name="VisiblePeriod" Value=""/>
+        <Parameter Name="PointCount" Value="3"/>
+        <Parameter Name="WayPoint" Value="25.6156596622,119.4707077,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6148371251,119.470709649,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.614666259,119.470586612,0,0,0,0,0,0,0,0,0"/>
+      </Item>
+      <Item ItemClass="JSRoute" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/>
+        <Parameter Name="CtrlObjName" Value="Â·Ïß 5"/>
+        <Parameter Name="VisiblePeriod" Value=""/>
+        <Parameter Name="PointCount" Value="3"/>
+        <Parameter Name="WayPoint" Value="25.6186765218,119.473912453,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6177980425,119.474042672,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6176404849,119.473875403,0,0,0,0,0,0,0,0,0"/>
+      </Item>
+      <Item ItemClass="JSPolygon" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/>
+        <Parameter Name="CtrlObjName" Value="ÇøÓò 5"/>
+        <Parameter Name="PointCount" Value="4"/>
+        <Parameter Name="WayPoint" Value="25.6123826804,119.467738299,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6187468582,119.474496792,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.618272475,119.475055923,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="WayPoint" Value="25.6118675036,119.468331825,0,0,0,0,0,0,0,0,0"/>
+        <Parameter Name="clampToTerrain" Value="1"/>
+      </Item>
+      <!---->
+      <!---->
+      <!---->
+      <!--ÈÎÎñÐÅÏ¢-->
+      <!---->
+      <!--·ÖÖ§ÐÅÏ¢-->
+      <Item ItemClass="BranchModel" Name="" ID="-1">
+        <Parameter Name="snapshotPath" Value="./branch_folder/"/>
+        <Parameter Name="folderPath" Value="./branch_folder/"/>
+        <Parameter Name="bdfPath" Value="./branch_folder/output.xml"/>
+      </Item>
+      <!---->
+      <!---->
+      <!---->
+      <!--±à¶ÓÐÅÏ¢-->
+      <!---->
+      <!---->
+      <!---->
+      <!--Í¨ÐÅÍøÂç-->
+    </Time>
+  </Scenario>
+</Simulation>

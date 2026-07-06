@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Simulation>
+  <Scenario>
+    <Time Value="0">
+      <Item ItemClass="JSScnProfile" Name="" ID="0">
+        <Parameter Name="ScnName" Value="Untitled"/> <!-- 场景名称 -->
+        <Parameter Name="OutLine" Value=""/> <!-- 场景概要说明 -->
+        <Parameter Name="ScnStartTime" Value="2026,6,27,15,0,0"/> <!-- 业务相关：仿真时段，决定调度总时长；仿真开始时间：2026-06-27 15:00:00 -->
+        <Parameter Name="ScnEndTime" Value="2026,6,27,16,0,0"/> <!-- 业务相关：仿真时段，决定调度总时长；仿真结束时间：2026-06-27 16:00:00 -->
+        <Parameter Name="ScnRunN" Value="1"/> <!-- 仿真运行次数 -->
+        <Parameter Name="UseRandomSeed" Value="0"/> <!-- 是否使用固定随机种子：0=否 -->
+        <Parameter Name="RandomSeed" Value="0"/> <!-- 随机种子值 -->
+        <Parameter Name="T" Value="0"/> <!-- 当前时间节点（秒） -->
+        <Parameter Name="SimNetworkComm" Value="0"/> <!-- 是否启用仿真网络通信：0=否 -->
+        <!---->
+        <!--仿真区域:矩形区域-->
+        <Parameter Name="WayPoint" Value="0,0,0"/> <!-- 仿真区域角点1（当前未设置） -->
+        <Parameter Name="WayPoint" Value="0,0,0"/> <!-- 仿真区域角点2（当前未设置） -->
+        <Parameter Name="WayPoint" Value="0,0,0"/> <!-- 仿真区域角点3（当前未设置） -->
+        <Parameter Name="WayPoint" Value="0,0,0"/> <!-- 仿真区域角点4（当前未设置） -->
+      </Item>
+      <!---->
+      <!--环境信息-->
+      <Item ItemClass="JSUrbanEnvironment" Name="default" ID="0">
+        <Parameter Name="EnvObjName" Value="Env_All"/> <!-- 环境对象名称 -->
+        <Parameter Name="Name" Value="default"/> <!-- 对象名称 -->
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/> <!-- 路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/> <!-- 路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/> <!-- 路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/> <!-- 路径点（纬度,经度,高度,...） -->
+        <Parameter Name="SeaStateLevel" Value="2" Editable="1"/> <!-- 海况等级 -->
+        <Parameter Name="WindCou" Value="290" Editable="1"/> <!-- 风向（度） -->
+        <Parameter Name="WindVel" Value="15" Editable="1"/> <!-- 风速 -->
+        <Parameter Name="Polygon" Value="" Editable="1"/> <!-- 多边形区域 -->
+        <Parameter Name="Precipitation" Value="0" Editable="1"/> <!-- 降水类型 -->
+        <Parameter Name="Intensity" Value="30" Editable="1"/> <!-- 强度 -->
+        <Parameter Name="Visibility" Value="30000" Editable="1"/> <!-- 能见度（米） -->
+        <Parameter Name="AveragePressure" Value="0" Editable="1"/> <!-- 平均气压 -->
+        <Parameter Name="AverageTemperature" Value="0" Editable="1"/> <!-- 平均气温 -->
+        <Parameter Name="AverageHumidity" Value="0" Editable="1"/> <!-- 平均湿度 -->
+        <Parameter Name="PrecipitationNear" Value="0" Editable="1"/> <!-- 近处降水 -->
+        <Parameter Name="PrecipitationFar" Value="0" Editable="1"/> <!-- 远处降水 -->
+        <Parameter Name="SeaLevel" Value="0" Editable="1"/> <!-- 海平面高度 -->
+        <Parameter Name="CloudLayerType" Value="0" Editable="1"/> <!-- 云层类型 -->
+        <Parameter Name="LightIntensity" Value="0" Editable="1"/> <!-- 光照强度 -->
+        <Parameter Name="Weather" Value="1" Editable="1"/> <!-- 天气类型 -->
+      </Item>
+      <Item ItemClass="JSEnvironment" Name="global_environment" ID="0">
+        <Parameter Name="EnvObjName" Value="Env_All"/> <!-- 环境对象名称 -->
+        <Parameter Name="Name" Value="global_environment"/> <!-- 对象名称 -->
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/> <!-- 路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/> <!-- 路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/> <!-- 路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="0.000000000000,0.000000000000,0.000000000000"/> <!-- 路径点（纬度,经度,高度,...） -->
+        <Parameter Name="SeaStateLevel" Value="0" Editable="1"/> <!-- 海况等级 -->
+        <Parameter Name="WindCou" Value="0" Editable="1"/> <!-- 风向（度） -->
+        <Parameter Name="WindVel" Value="0" Editable="1"/> <!-- 风速 -->
+        <Parameter Name="Polygon" Value="" Editable="1"/> <!-- 多边形区域 -->
+        <Parameter Name="Precipitation" Value="0" Editable="1"/> <!-- 降水类型 -->
+        <Parameter Name="Intensity" Value="30" Editable="1"/> <!-- 强度 -->
+        <Parameter Name="Visibility" Value="30000" Editable="1"/> <!-- 能见度（米） -->
+        <Parameter Name="AveragePressure" Value="0" Editable="1"/> <!-- 平均气压 -->
+        <Parameter Name="AverageTemperature" Value="0" Editable="1"/> <!-- 平均气温 -->
+        <Parameter Name="AverageHumidity" Value="0" Editable="1"/> <!-- 平均湿度 -->
+        <Parameter Name="PrecipitationNear" Value="0" Editable="1"/> <!-- 近处降水 -->
+        <Parameter Name="PrecipitationFar" Value="0" Editable="1"/> <!-- 远处降水 -->
+        <Parameter Name="SeaLevel" Value="0" Editable="1"/> <!-- 海平面高度 -->
+        <Parameter Name="CloudLayerType" Value="0" Editable="1"/> <!-- 云层类型 -->
+        <Parameter Name="LightIntensity" Value="0" Editable="1"/> <!-- 光照强度 -->
+        <Parameter Name="Weather" Value="1" Editable="1"/> <!-- 天气类型 -->
+      </Item>
+      <!--电磁信息-->
+      <!---->
+      <!---->
+      <!---->
+      <!--红方初始态势-->
+      <Item ItemClass="CAAGuardField" Name="" ID="-1">
+        <Parameter Name="Side" Value="1" Editable=""/> <!-- 所属阵营/方 -->
+        <Parameter Name="Supply" Value="0" Editable=""/> <!-- 补给量 -->
+        <Parameter Name="EntityName" Value="机库 1" Editable=""/> <!-- 业务相关：机库名称；实体名称 -->
+        <Parameter Name="Marking" Value="Def" Editable=""/> <!-- 标识 -->
+        <Parameter Name="HitPoint" Value="100" Editable=""/> <!-- 生命值 -->
+        <Parameter Name="Level" Value="1" Editable=""/> <!-- 等级 -->
+        <Parameter Name="ReportToSuperior" Value="0" Editable=""/> <!-- 是否向上级报告 -->
+        <Parameter Name="InformToSubordinates" Value="0" Editable=""/> <!-- 是否通知下属 -->
+        <Parameter Name="InformationReleaseCycle" Value="0" Editable=""/> <!-- 信息释放周期（秒） -->
+        <Parameter Name="JoinCommNetwork" Value="0" Editable=""/> <!-- 是否加入通信网络 -->
+        <Parameter Name="Position" Value="25.613999045440,119.464985100882,11.517024993896" Editable=""/> <!-- 业务相关：机库位置；位置坐标（纬度,经度,高度） -->
+        <Parameter Name="Velocity" Value="0" Editable=""/> <!-- 速度 -->
+        <Parameter Name="Heading" Value="0" Editable=""/> <!-- 航向（度） -->
+        <Parameter Name="Pitch" Value="0" Editable=""/> <!-- 俯仰角（度） -->
+        <Parameter Name="Roll" Value="0" Editable=""/> <!-- 横滚角（度） -->
+        <Parameter Name="Embarkation" Value="-1" Editable=""/> <!-- 搭载状态 -->
+        <Parameter Name="RoE" Value="1,4,2,1,0,0,0,0,1,1" Editable=""/> <!-- 交战规则 -->
+        <Parameter Name="UseExternDataFile" Value="0" Editable=""/> <!-- 是否使用外部数据文件 -->
+        <Parameter Name="ExternDataStep" Value="0" Editable=""/> <!-- 外部数据步长 -->
+        <Parameter Name="IsRecSelfMoveData" Value="0" Editable=""/> <!-- 是否记录自身运动数据 -->
+        <Parameter Name="IsRecSelfTrackData" Value="0" Editable=""/> <!-- 是否记录自身航迹数据 -->
+        <Parameter Name="IsRecSelfSensorDetectData" Value="0" Editable=""/> <!-- 是否记录传感器探测数据 -->
+        <Parameter Name="IsRecSelfWeaponEngageData" Value="0" Editable=""/> <!-- 是否记录武器交战数据 -->
+        <Parameter Name="IsRecSelfWeaponResourceData" Value="0" Editable=""/> <!-- 是否记录武器资源数据 -->
+        <Parameter Name="IsRecSelfTaskData" Value="0" Editable=""/> <!-- 是否记录任务数据 -->
+        <Parameter Name="IsRecSelfCommData" Value="0" Editable=""/> <!-- 是否记录通信数据 -->
+        <Parameter Name="IsRecSelfJamData" Value="0" Editable=""/> <!-- 是否记录干扰数据 -->
+        <Parameter Name="IsRecSelfWeaponMoveData" Value="0" Editable=""/> <!-- 是否记录武器运动数据 -->
+        <Parameter Name="RecSample" Value="1" Editable=""/> <!-- 记录采样间隔 -->
+        <Parameter Name="Capacity" Value="100" Editable=""/> <!-- 业务相关：机库容量；容量 -->
+        <Parameter Name="AircraftRecs" Value="CUAV" Editable=""/> <!-- 业务相关：待起飞机型；机型 -->
+        <Parameter Name="AircraftRecCount" Value="90" Editable=""/> <!-- 业务相关：待起飞飞机数量；飞机数量 -->
+        <Parameter Name="GuardRadius" Value="0" Editable=""/> <!-- 防卫半径 -->
+        <Parameter Name="DeployV" Value="" Editable="1"/> <!-- 展开速度 -->
+        <Parameters Name="" Value="CarryV" Editable="">
+          <Parameter Name="carryvCreate" Value="" Editable=""/> <!-- 搭载载具创建配置 -->
+          <Parameter Name="carryvType" Value="" Editable=""/> <!-- 搭载载具类型 -->
+        </Parameters>
+      </Item>
+      <!---->
+      <!---->
+      <!---->
+      <!--蓝方初始态势-->
+      <!---->
+      <!---->
+      <!---->
+      <!--中立初始态势-->
+      <!---->
+      <!---->
+      <!---->
+      <!--其他初始态势-->
+      <!---->
+      <!---->
+      <!---->
+      <!--控制对象信息-->
+      <Item ItemClass="JSPolygon" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/> <!-- 所属阵营/方 -->
+        <Parameter Name="CtrlObjName" Value="机场"/> <!-- 业务相关：机场边界信息；控制对象名称 -->
+        <Parameter Name="PointCount" Value="4"/> <!-- 业务相关：机场边界信息；顶点/路径点数量 -->
+        <Parameter Name="WayPoint" Value="25.6138142585,119.463370958,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：机场边界信息；多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6232799449,119.473141285,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：机场边界信息；多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6184116919,119.47847784,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：机场边界信息；多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6090361822,119.468720872,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：机场边界信息；多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="clampToTerrain" Value="1"/> <!-- 是否贴地：1=是，0=否 -->
+      </Item>
+      <Item ItemClass="JSPolygon" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/> <!-- 所属阵营/方 -->
+        <Parameter Name="CtrlObjName" Value="机库"/> <!-- 控制对象名称 -->
+        <Parameter Name="PointCount" Value="4"/> <!-- 顶点/路径点数量 -->
+        <Parameter Name="WayPoint" Value="25.6138400909,119.464229661,0,0,0,0,0,0,0,0,0"/> <!-- 多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6148964682,119.465269496,0,0,0,0,0,0,0,0,0"/> <!-- 多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6143062391,119.465933364,0,0,0,0,0,0,0,0,0"/> <!-- 多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6132493579,119.464892126,0,0,0,0,0,0,0,0,0"/> <!-- 多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="clampToTerrain" Value="1"/> <!-- 是否贴地：1=是，0=否 -->
+      </Item>
+      <Item ItemClass="JSPolygon" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/> <!-- 所属阵营/方 -->
+        <Parameter Name="CtrlObjName" Value="停机坪1"/> <!-- 业务相关：停机坪信息；控制对象名称 -->
+        <Parameter Name="PointCount" Value="4"/> <!-- 业务相关：停机坪信息；顶点/路径点数量 -->
+        <Parameter Name="WayPoint" Value="25.6153618886,119.467355083,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：停机坪信息；多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6184838787,119.470649959,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：停机坪信息；多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6177306475,119.471444703,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：停机坪信息；多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6146305349,119.468179859,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：停机坪信息；多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="clampToTerrain" Value="1"/> <!-- 是否贴地：1=是，0=否 -->
+      </Item>
+      <Item ItemClass="JSPolygon" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/> <!-- 所属阵营/方 -->
+        <Parameter Name="CtrlObjName" Value="停机坪2"/> <!-- 业务相关：停机坪信息；控制对象名称 -->
+        <Parameter Name="PointCount" Value="4"/> <!-- 业务相关：停机坪信息；顶点/路径点数量 -->
+        <Parameter Name="WayPoint" Value="25.6190459545,119.471200968,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：停机坪信息；多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6215859073,119.4739346,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：停机坪信息；多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6208066816,119.474851848,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：停机坪信息；多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6182491077,119.472080022,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：停机坪信息；多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="clampToTerrain" Value="1"/> <!-- 是否贴地：1=是，0=否 -->
+      </Item>
+      <Item ItemClass="JSRoute" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/> <!-- 所属阵营/方 -->
+        <Parameter Name="CtrlObjName" Value="路线 2"/> <!-- 业务相关：滑行/通道路线；控制对象名称 -->
+        <Parameter Name="VisiblePeriod" Value=""/> <!-- 可见时段 -->
+        <Parameter Name="PointCount" Value="3"/> <!-- 业务相关：滑行/通道路线；顶点/路径点数量 -->
+        <Parameter Name="WayPoint" Value="25.6137919026,119.465404464,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：滑行/通道路线；路线路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6135385524,119.466111402,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：滑行/通道路线；路线路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.615024619,119.467708954,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：滑行/通道路线；路线路径点（纬度,经度,高度,...） -->
+      </Item>
+      <Item ItemClass="JSRoute" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/> <!-- 所属阵营/方 -->
+        <Parameter Name="CtrlObjName" Value="路线 3"/> <!-- 业务相关：滑行/通道路线；控制对象名称 -->
+        <Parameter Name="VisiblePeriod" Value=""/> <!-- 可见时段 -->
+        <Parameter Name="PointCount" Value="4"/> <!-- 业务相关：滑行/通道路线；顶点/路径点数量 -->
+        <Parameter Name="WayPoint" Value="25.6137464776,119.465422365,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：滑行/通道路线；路线路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6132843137,119.466370205,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：滑行/通道路线；路线路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6183000695,119.471953337,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：滑行/通道路线；路线路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.618724845,119.471500685,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：滑行/通道路线；路线路径点（纬度,经度,高度,...） -->
+      </Item>
+      <Item ItemClass="JSRoute" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/> <!-- 所属阵营/方 -->
+        <Parameter Name="CtrlObjName" Value="通道1"/> <!-- 业务相关：滑行/通道路线；控制对象名称 -->
+        <Parameter Name="VisiblePeriod" Value=""/> <!-- 可见时段 -->
+        <Parameter Name="PointCount" Value="3"/> <!-- 业务相关：滑行/通道路线；顶点/路径点数量 -->
+        <Parameter Name="WayPoint" Value="25.6156596622,119.4707077,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：滑行/通道路线；路线路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6148371251,119.470709649,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：滑行/通道路线；路线路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.614666259,119.470586612,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：滑行/通道路线；路线路径点（纬度,经度,高度,...） -->
+      </Item>
+      <Item ItemClass="JSRoute" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/> <!-- 所属阵营/方 -->
+        <Parameter Name="CtrlObjName" Value="通道2"/> <!-- 业务相关：滑行/通道路线；控制对象名称 -->
+        <Parameter Name="VisiblePeriod" Value=""/> <!-- 可见时段 -->
+        <Parameter Name="PointCount" Value="3"/> <!-- 业务相关：滑行/通道路线；顶点/路径点数量 -->
+        <Parameter Name="WayPoint" Value="25.6186765218,119.473912453,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：滑行/通道路线；路线路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6177980425,119.474042672,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：滑行/通道路线；路线路径点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6176404849,119.473875403,0,0,0,0,0,0,0,0,0"/> <!-- 业务相关：滑行/通道路线；路线路径点（纬度,经度,高度,...） -->
+      </Item>
+      <Item ItemClass="JSPolygon" Name="" ID="0">
+        <Parameter Name="Side" Value="1"/> <!-- 所属阵营/方 -->
+        <Parameter Name="CtrlObjName" Value="跑道"/> <!-- 控制对象名称 -->
+        <Parameter Name="PointCount" Value="4"/> <!-- 顶点/路径点数量 -->
+        <Parameter Name="WayPoint" Value="25.6123826804,119.467738299,0,0,0,0,0,0,0,0,0"/> <!-- 多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6187468582,119.474496792,0,0,0,0,0,0,0,0,0"/> <!-- 多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.618272475,119.475055923,0,0,0,0,0,0,0,0,0"/> <!-- 多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="WayPoint" Value="25.6118675036,119.468331825,0,0,0,0,0,0,0,0,0"/> <!-- 多边形顶点（纬度,经度,高度,...） -->
+        <Parameter Name="clampToTerrain" Value="1"/> <!-- 是否贴地：1=是，0=否 -->
+      </Item>
+      <!---->
+      <!---->
+      <!---->
+      <!--任务信息-->
+      <!---->
+      <!--分支信息-->
+      <Item ItemClass="BranchModel" Name="" ID="-1">
+        <Parameter Name="snapshotPath" Value="./branch_folder/"/> <!-- 快照保存路径 -->
+        <Parameter Name="folderPath" Value="./branch_folder/"/> <!-- 分支文件夹路径 -->
+        <Parameter Name="bdfPath" Value="./branch_folder/output.xml"/> <!-- 输出 BDF 文件路径 -->
+      </Item>
+      <!---->
+      <!---->
+      <!---->
+      <!--编队信息-->
+      <!---->
+      <!---->
+      <!---->
+      <!--通信网络-->
+    </Time>
+  </Scenario>
+</Simulation>
