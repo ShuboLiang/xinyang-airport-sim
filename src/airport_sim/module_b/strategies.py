@@ -84,15 +84,15 @@ class EarliestReadyFirst(SchedulingStrategy):
       1. 停机坪内滑行:从停车位(slot_x,slot_y) → 停机坪长边连接点(直线)
          + 垂直连接路:连接点 → 通道入口(垂直于停机坪长边)
       2. 通道内滑行:沿通道从入口 → 跑道
+
+    支持两种调用方式:
+      - schedule(): 一次性调度,内部新建跑道/通道状态。
+      - schedule_incremental(): 增量调度,使用外部传入的状态并返回更新后的状态。
     """
 
-    def schedule(self, planes, runways, channels_map, sim_duration, config, aprons=None):
+    def _init_channel_state(self, channels_map, config):
         interval_cfg = config["channel"]
         channel_cap = interval_cfg["capacity"]
-        channel_extra = interval_cfg["traversal_extra_time"]
-
-        apron_polygons = {a.name: a.polygon_xy for a in aprons} if aprons else {}
-
         channel_state = {}
         for apron_name, ch_list in channels_map.items():
             for ch in ch_list:
@@ -104,10 +104,21 @@ class EarliestReadyFirst(SchedulingStrategy):
                     "entry_xy": ch.get("entry_xy"),
                     "apron_name": apron_name,
                 }
+        return channel_state
+
+    def _do_schedule(self, planes, runways, channel_state, channels_map, sim_duration,
+                     config, aprons=None):
+        """核心调度逻辑,会修改 runways 和 channel_state。"""
+        interval_cfg = config["channel"]
+        channel_extra = interval_cfg["traversal_extra_time"]
+        apron_polygons = {a.name: a.polygon_xy for a in aprons} if aprons else {}
 
         ready = sorted([p for p in planes if p.ready_time > 0], key=lambda p: p.ready_time)
 
         for plane in ready:
+            if plane.departed:
+                continue
+
             available_channels = channels_map.get(plane.apron_name, [])
             if not available_channels:
                 for ch_list in channels_map.values():
@@ -200,6 +211,23 @@ class EarliestReadyFirst(SchedulingStrategy):
             "runways": runways,
         }
 
+    def schedule(self, planes, runways, channels_map, sim_duration, config, aprons=None):
+        """一次性调度:内部新建通道状态,返回结果。"""
+        channel_state = self._init_channel_state(channels_map, config)
+        return self._do_schedule(
+            planes, runways, channel_state, channels_map,
+            sim_duration, config, aprons
+        )
+
+    def schedule_incremental(self, planes, runways, channel_state, channels_map,
+                             sim_duration, config, aprons=None):
+        """增量调度:使用外部传入的 runways 和 channel_state,调度后返回更新后的状态。"""
+        result = self._do_schedule(
+            planes, runways, channel_state, channels_map,
+            sim_duration, config, aprons
+        )
+        return result, runways, channel_state
+
 
 class PriorityBased(SchedulingStrategy):
     """按优先级排序(小飞机优先,就绪时间次之)。"""
@@ -211,6 +239,17 @@ class PriorityBased(SchedulingStrategy):
         )
         scheduler = EarliestReadyFirst()
         return scheduler.schedule(ready, runways, channels_map, sim_duration, config, aprons)
+
+    def schedule_incremental(self, planes, runways, channel_state, channels_map,
+                             sim_duration, config, aprons=None):
+        ready = sorted(
+            [p for p in planes if p.ready_time > 0 and not p.departed],
+            key=lambda p: (p.spec.length, p.ready_time)
+        )
+        scheduler = EarliestReadyFirst()
+        return scheduler.schedule_incremental(
+            ready, runways, channel_state, channels_map, sim_duration, config, aprons
+        )
 
 
 SCHEDULING_STRATEGIES = {

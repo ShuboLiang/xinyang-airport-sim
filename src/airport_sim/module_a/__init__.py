@@ -6,12 +6,16 @@
 3. 在停机坪内摆放飞机(2D装箱,摆放策略)。
 4. 计算每架飞机的时间线:出发时刻、到达时刻、保障开始/结束时刻。
 
+支持两种运行模式:
+- 一次性模式:调用 run(),把所有飞机全部摆完(向后兼容)。
+- 增量模式:调用 run_batch(max_time) 分窗口逐步摆放,
+  飞机起飞后通过 release_slot() 释放槽位,供下一批回填。
+
 输出:
   - planes: 每架飞机带 slot 坐标 + 时间线
   - batches: 牵引车批次信息
   - apron_usage: 各停机坪使用情况
 """
-from .base import AllocationStrategy, PlacementStrategy
 from .strategies import ALLOCATION_STRATEGIES, PLACEMENT_STRATEGIES
 from ..models import Plane
 from ..geo import distance_m, polygon_to_xy, path_length_m, nearest_edge_point
@@ -37,11 +41,27 @@ class ModuleA:
 
         self.batches = []
         self.apron_usage = {a.name: 0 for a in scenario.aprons}
-        self.apron_offset = {a.name: 0 for a in scenario.aprons}
+        self.apron_slots = {a.name: None for a in scenario.aprons}
         self._hangar_xy = polygon_to_xy(
             [scenario.hangars[0].position_latlon], scenario.ref_lat
         )[0]
         self.apron_routes = self._match_routes_to_aprons()
+
+        # 牵引车与路线状态,在增量模式下跨窗口保留
+        batch_size = self.tow_cfg["capacity"]
+        vehicle_count = self.tow_cfg.get("count", 1)
+        self.vehicles = [{"id": v, "next_available": 0.0} for v in range(vehicle_count)]
+        self.route_outbound_free = {}
+        self.route_return_free = {}
+        for apron_name, route in self.apron_routes.items():
+            self.route_outbound_free[route["name"]] = 0.0
+            self.route_return_free[route["name"]] = 0.0
+
+        # 增量状态
+        self.planes = []
+        self._plane_iter = None
+        self._batch_idx = 0
+        self._crew_slots = None
 
     def _match_routes_to_aprons(self):
         """把机库→停机坪的路线匹配到对应停机坪。
@@ -87,137 +107,187 @@ class ModuleA:
             used_channels.add(c["name"])
         return routes
 
+    def _create_planes(self):
+        """根据机库信息创建所有飞机对象。"""
+        if self.planes:
+            return
+        pid = 1
+        for hangar in self.scenario.hangars:
+            spec = self.specs.get(hangar.aircraft_type)
+            if not spec:
+                continue
+            for _ in range(hangar.aircraft_count):
+                self.planes.append(Plane(id=pid, aircraft_type=hangar.aircraft_type, spec=spec))
+                pid += 1
+        self._plane_iter = iter(self.planes)
+
+    def _has_pending_planes(self):
+        """是否还有未出库的飞机。"""
+        return any(p.state == "hangar" for p in self.planes)
+
+    def _pending_planes(self):
+        """返回所有未出库飞机。"""
+        return [p for p in self.planes if p.state == "hangar"]
+
     def run(self):
-        hangar = self.scenario.hangars[0]
-        spec = self.specs[hangar.aircraft_type]
-        total = hangar.aircraft_count
+        """向后兼容:一次性把所有飞机摆完并返回结果。"""
+        self._create_planes()
+        while self._has_pending_planes():
+            placed = self.run_batch(float("inf"))
+            if placed == 0:
+                break
+        return self.get_result()
+
+    def run_batch(self, max_time):
+        """增量摆放一批飞机,所有出发时间不超过 max_time 的批次会被执行。
+
+        返回本批次实际摆放的飞机数量。
+        """
+        self._create_planes()
+
         batch_size = self.tow_cfg["capacity"]
-        vehicle_count = self.tow_cfg.get("count", 1)
         safety_distance = self.tow_cfg.get("safety_distance_m", 200)
         tow_speed = self.tow_cfg["speed_mps"]
         safety_gap = safety_distance / tow_speed
 
-        planes = [Plane(id=i + 1, aircraft_type=hangar.aircraft_type, spec=spec)
-                  for i in range(total)]
+        # 取下一批未出库飞机
+        pending = self._pending_planes()[:batch_size]
+        if not pending:
+            return 0
 
-        vehicles = [{"id": v, "next_available": 0.0} for v in range(vehicle_count)]
-        route_outbound_free = {}
-        route_return_free = {}
-        for apron_name, route in self.apron_routes.items():
-            route_outbound_free[route["name"]] = 0.0
-            route_return_free[route["name"]] = 0.0
+        # 选择停机坪
+        apron = self.alloc_strategy.select(
+            self.scenario.aprons, self.apron_usage, self.scenario
+        )
 
-        batch_idx = 0
-        idx = 0
+        route = self.apron_routes.get(apron.name)
+        if route:
+            route_name = route["name"]
+            route_xy = route["route_xy"]
+            route_end = route_xy[-1]
+            unload_point, edge_dist = nearest_edge_point(route_end, apron.polygon_xy)
+            tow_dist = path_length_m(route_xy[:-1]) + distance_m(route_xy[-2], unload_point)
+        else:
+            unload_point, _ = nearest_edge_point(self._hangar_xy, apron.polygon_xy)
+            tow_dist = distance_m(self._hangar_xy, unload_point)
+            route_name = "直线(无路线)"
+        travel_time = tow_dist / tow_speed
 
-        while idx < total:
-            batch_planes = planes[idx: idx + batch_size]
-            apron = self.alloc_strategy.select(
-                self.scenario.aprons, self.apron_usage, self.scenario
-            )
+        vehicle = min(self.vehicles, key=lambda v: v["next_available"])
+        r_out = self.route_outbound_free.get(route_name, 0.0)
+        r_ret = self.route_return_free.get(route_name, 0.0)
 
-            route = self.apron_routes.get(apron.name)
-            if route:
-                route_name = route["name"]
-                route_xy = route["route_xy"]
-                route_end = route_xy[-1]
-                unload_point, edge_dist = nearest_edge_point(route_end, apron.polygon_xy)
-                tow_dist = path_length_m(route_xy[:-1]) + distance_m(route_xy[-2], unload_point)
-            else:
-                unload_point, _ = nearest_edge_point(self._hangar_xy, apron.polygon_xy)
-                tow_dist = distance_m(self._hangar_xy, unload_point)
-                route_name = "直线(无路线)"
-            travel_time = tow_dist / tow_speed
+        depart_time = max(vehicle["next_available"], r_out)
 
-            vehicle = min(vehicles, key=lambda v: v["next_available"])
-            r_out = route_outbound_free.get(route_name, 0.0)
-            r_ret = route_return_free.get(route_name, 0.0)
+        # 如果最早出发时间已超过窗口上限,本窗口不再出库
+        if depart_time > max_time + 1e-6:
+            return 0
 
-            depart_time = max(vehicle["next_available"], r_out)
-            safety_wait = max(0.0, r_out - vehicle["next_available"])
-            vehicle_wait = max(0.0, vehicle["next_available"] - r_out)
+        safety_wait = max(0.0, r_out - vehicle["next_available"])
+        vehicle_wait = max(0.0, vehicle["next_available"] - r_out)
 
-            arrive_time = depart_time + travel_time
-            return_depart_time = max(arrive_time, r_ret)
-            return_time = return_depart_time + travel_time
+        arrive_time = depart_time + travel_time
+        return_depart_time = max(arrive_time, r_ret)
+        return_time = return_depart_time + travel_time
 
-            vehicle["next_available"] = return_time
-            route_outbound_free[route_name] = depart_time + safety_gap
-            route_return_free[route_name] = return_depart_time + safety_gap
+        vehicle["next_available"] = return_time
+        self.route_outbound_free[route_name] = depart_time + safety_gap
+        self.route_return_free[route_name] = return_depart_time + safety_gap
 
-            available_slots = self._count_available_slots(apron, spec)
-            actual_batch = batch_planes[:available_slots]
+        # 估算可用槽位,截取实际可摆放的飞机
+        max_w = max(p.spec.width for p in pending)
+        available_slots = self._count_available_slots(apron, max_w)
+        actual_batch = pending[:available_slots]
 
-            placed = self.place_strategy.place(
-                apron, actual_batch,
-                self.apron_cfg["spacing_ratio"],
-                self.apron_cfg["edge_margin"],
-                offset=self.apron_offset[apron.name],
-            )
+        placed, state = self.place_strategy.place(
+            apron, actual_batch,
+            self.apron_cfg["spacing_ratio"],
+            self.apron_cfg["edge_margin"],
+            start_u=self._get_start_u(apron.name),
+            slots=self.apron_slots[apron.name],
+            unload_point=unload_point,
+        )
+        self._set_apron_state(apron.name, state)
 
-            plane_taxi_speed = spec.taxi_speed
+        placed_planes = []
+        for p in actual_batch[:placed]:
+            p.tow_batch = self._batch_idx
+            p.apron_name = apron.name
+            p.depart_time = depart_time
+            p.arrive_apron_time = arrive_time
+            p.unload_point = unload_point
 
-            for p in actual_batch[:placed]:
-                p.tow_batch = batch_idx
-                p.apron_name = apron.name
-                p.depart_time = depart_time
-                p.arrive_apron_time = arrive_time
-                p.unload_point = unload_point
+            taxi_dist = distance_m(unload_point, [p.slot_x, p.slot_y])
+            taxi_time = taxi_dist / p.spec.taxi_speed
+            p.apron_taxi_time = taxi_time
 
-                taxi_dist = distance_m(unload_point, [p.slot_x, p.slot_y])
-                taxi_time = taxi_dist / plane_taxi_speed
-                p.apron_taxi_time = taxi_time
+            p.arrive_slot_time = arrive_time + taxi_time
+            self.apron_usage[apron.name] += 1
+            placed_planes.append(p)
 
-                p.arrive_slot_time = arrive_time + taxi_time
-                self.apron_usage[apron.name] += 1
-                self.apron_offset[apron.name] += 1
+        self.batches.append({
+            "batch_id": self._batch_idx,
+            "apron": apron.name,
+            "route": route_name,
+            "vehicle_id": vehicle["id"],
+            "plane_count": placed,
+            "depart_time": depart_time,
+            "arrive_time": arrive_time,
+            "return_time": return_time,
+            "tow_distance_m": tow_dist,
+            "travel_time": travel_time,
+            "safety_wait": safety_wait,
+            "vehicle_wait": vehicle_wait,
+        })
 
-            self.batches.append({
-                "batch_id": batch_idx,
-                "apron": apron.name,
-                "route": route_name,
-                "vehicle_id": vehicle["id"],
-                "plane_count": placed,
-                "depart_time": depart_time,
-                "arrive_time": arrive_time,
-                "return_time": return_time,
-                "tow_distance_m": tow_dist,
-                "travel_time": travel_time,
-                "safety_wait": safety_wait,
-                "vehicle_wait": vehicle_wait,
-            })
+        self._batch_idx += 1
 
-            idx += placed
-            batch_idx += 1
+        # 增量调度保障人员
+        self._schedule_service_crew_incremental(placed_planes)
 
-            if placed == 0:
-                break
+        return placed
 
-        self._schedule_service_crew(planes)
+    def release_slot(self, apron_name, plane_id):
+        """飞机起飞后释放其占用的停机坪槽位。"""
+        state = self.apron_slots.get(apron_name)
+        if state is None:
+            return
+        # 兼容 single_row(状态为 float)和 gap_filling(状态为 dict)
+        if isinstance(state, dict) and "slots" in state:
+            for slot in state["slots"]:
+                if slot.get("plane_id") == plane_id:
+                    slot["plane_id"] = None
+                    slot["occupied"] = False
+                    break
 
-        self.planes = planes
+    def get_result(self):
+        """返回当前摆放结果,与旧接口保持一致。"""
         return {
-            "planes": planes,
+            "planes": self.planes,
             "batches": self.batches,
             "apron_usage": self.apron_usage,
         }
 
-    def _schedule_service_crew(self, planes):
-        """保障人员调度:每架飞机到达停车位后,要等有空闲保障班组才能开始保障。
+    def _schedule_service_crew_incremental(self, planes):
+        """对刚到达停机位的飞机增量调度保障人员。
 
         约束:
           - 总保障人员数 total_crew(默认50人)
           - 每架飞机同时需要 crew_per_plane 人(默认3人)
           - 同时最多保障架数 = total_crew // crew_per_plane
-          - 保障完成后,保障班组需要 transfer_time(转移时间,默认5min)才能去保障下一架
+          - 保障完成后,保障班组需要 transfer_time(默认5min)才能去保障下一架
           - 保障人员24小时无休(always_on=true)
         """
+        if not planes:
+            return
+
         total_crew = self.service_cfg.get("total_crew", 50)
         crew_per_plane = self.service_cfg.get("crew_per_plane", 3)
         transfer_time = self.service_cfg.get("transfer_time", 300)
-
         max_concurrent = total_crew // crew_per_plane
-        crew_slots = [{"available_at": 0.0} for _ in range(max_concurrent)]
+
+        if self._crew_slots is None:
+            self._crew_slots = [{"available_at": 0.0} for _ in range(max_concurrent)]
 
         arrived = sorted(
             [p for p in planes if p.apron_name and p.arrive_slot_time > 0],
@@ -225,7 +295,7 @@ class ModuleA:
         )
 
         for plane in arrived:
-            slot = min(crew_slots, key=lambda s: s["available_at"])
+            slot = min(self._crew_slots, key=lambda s: s["available_at"])
             start = max(plane.arrive_slot_time, slot["available_at"])
             plane.service_queue_wait = start - plane.arrive_slot_time
             plane.service_start_time = start
@@ -233,17 +303,37 @@ class ModuleA:
             plane.ready_time = plane.service_end_time
             slot["available_at"] = plane.service_end_time + transfer_time
 
-    def _count_available_slots(self, apron, spec):
-        """估算该停机坪还能放多少架(保守估算)。"""
-        b = apron.bounds
-        spacing = spec.width * self.apron_cfg["spacing_ratio"]
+    def _count_available_slots(self, apron, width):
+        """估算该停机坪在单排布局下还能放多少架(保守估算,按u向宽度)。"""
+        from ..geo import polygon_main_axes
+        _, long_len, _, _ = polygon_main_axes(apron.polygon_xy)
+        spacing = width * self.apron_cfg["spacing_ratio"]
         margin = self.apron_cfg["edge_margin"]
-        usable_w = b["width"] - 2 * margin
-        usable_h = b["height"] - 2 * margin
-        per_row = max(1, int(usable_w // (spec.length + spacing)))
-        rows = max(1, int(usable_h // (spec.width + spacing)))
-        total_cap = per_row * rows
-        return max(0, total_cap - self.apron_usage.get(apron.name, 0))
+
+        state = self.apron_slots.get(apron.name)
+        if isinstance(state, dict) and "slots" in state:
+            # gap_filling: 统计 free 槽位 + 尾部剩余空间
+            free_count = sum(1 for s in state["slots"] if not s["occupied"])
+            tail_room = long_len - margin - state["end_u"]
+            tail_count = max(0, int(tail_room // (width + spacing)))
+            return free_count + tail_count
+        else:
+            # single_row: 状态为 end_u(float)
+            used_u = state if isinstance(state, (int, float)) else 0.0
+            usable_u = long_len - 2 * margin - used_u
+            per_plane = width + spacing
+            return max(0, int(usable_u // per_plane))
+
+    def _get_start_u(self, apron_name):
+        """获取 single_row 策略的 start_u。"""
+        state = self.apron_slots.get(apron_name)
+        if isinstance(state, (int, float)):
+            return state
+        return 0.0
+
+    def _set_apron_state(self, apron_name, state):
+        """保存摆放策略返回的状态。"""
+        self.apron_slots[apron_name] = state
 
     def get_ready_planes(self):
         """返回已保障完成、准备起飞的飞机,按就绪时间排序。"""

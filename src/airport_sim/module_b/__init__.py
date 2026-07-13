@@ -1,7 +1,7 @@
 """算法B:起飞调度。
 
 职责:
-1. 把大跑道拆成若干段×条(物尽其用)。
+1. 把大跑道拆成若干段×条(物尽其用,按最保守机型规格拆分)。
 2. 为每架保障完成的飞机分配通道和跑道,安排起飞时刻。
 3. 满足约束:跑道最小间隔、通道容量、仿真时间窗口。
 
@@ -10,17 +10,18 @@
   - 每架飞机的起飞时刻、跑道、通道、等待时间
   - 资源利用率、总/平均等待时间
 """
+import copy
 from .base import RunwaySplitStrategy, SchedulingStrategy
 from .strategies import RUNWAY_SPLIT_STRATEGIES, SCHEDULING_STRATEGIES
 from ..geo import distance_m
 
 
 class ModuleB:
-    def __init__(self, scenario, aircraft_specs, config, module_a_result):
+    def __init__(self, scenario, aircraft_specs, config, module_a_result=None):
         self.scenario = scenario
         self.specs = aircraft_specs
         self.config = config
-        self.planes = module_a_result["planes"]
+        self.planes = module_a_result.get("planes", []) if module_a_result else []
 
         split_name = config["module_b"]["runway_split_strategy"]
         sched_name = config["module_b"]["scheduling_strategy"]
@@ -32,16 +33,31 @@ class ModuleB:
         self.result = None
 
     def _split_runways(self):
-        """拆分所有跑道。假设所有飞机同机型(取第一个就绪飞机的spec)。"""
-        ready = [p for p in self.planes if p.ready_time > 0]
-        if not ready:
-            spec = list(self.specs.values())[0]
-        else:
-            spec = ready[0].spec
+        """拆分所有跑道。按最保守（需求最大）的机型规格确定分段长度和跑道宽度。"""
+        # 在所有机型规格中找出最保守参数：最大滑跑距离、最大宽度
+        max_roll_distance = max(spec.takeoff_roll_distance for spec in self.specs.values())
+        max_width = max(spec.width for spec in self.specs.values())
+
+        # 构造一个保守的虚拟规格对象，仅用于跑道拆分
+        conservative_spec = type(
+            "ConservativeSpec",
+            (),
+            {
+                "takeoff_roll_distance": max_roll_distance,
+                "width": max_width,
+            },
+        )()
+
+        # 调整最小跑道宽度，确保能容纳最宽的机型
+        split_config = copy.deepcopy(self.config)
+        split_config["runway_split"]["min_lane_width"] = max(
+            split_config["runway_split"]["min_lane_width"],
+            max_width,
+        )
 
         all_lanes = []
         for rw in self.scenario.runways:
-            lanes = self.split_strategy.split(rw, spec, self.config)
+            lanes = self.split_strategy.split(rw, conservative_spec, split_config)
             all_lanes.extend(lanes)
         self.runway_lanes = all_lanes
         return all_lanes
@@ -99,9 +115,42 @@ class ModuleB:
             aprons=self.scenario.aprons,
         )
 
+        return self._build_result(result)
+
+    def run_incremental(self, planes, runway_lanes=None, channel_state=None):
+        """增量调度:使用外部传入的跑道/通道状态,只对传入飞机子集做调度。
+
+        首次调用时可不传 runway_lanes 和 channel_state,本方法会自动初始化。
+        返回 (result, runway_lanes, channel_state)。
+        """
+        self._split_runways()
+        self._match_channels()
+
+        if runway_lanes is None:
+            runway_lanes = self.runway_lanes
+        if channel_state is None:
+            # 从已匹配的 channels_map 初始化状态
+            from .strategies import EarliestReadyFirst
+            scheduler = EarliestReadyFirst()
+            channel_state = scheduler._init_channel_state(self.channels_map, self.config)
+
+        result, runway_lanes, channel_state = self.sched_strategy.schedule_incremental(
+            planes,
+            runway_lanes,
+            channel_state,
+            self.channels_map,
+            self.scenario.duration_sec,
+            self.config,
+            aprons=self.scenario.aprons,
+        )
+
+        return self._build_result(result), runway_lanes, channel_state
+
+    def _build_result(self, result):
+        """补充统计字段并保存结果。"""
         total_possible = len([p for p in self.planes if p.ready_time > 0])
         utilization = {}
-        for rw in self.runway_lanes:
+        for rw in result.get("runways", []):
             utilization[rw["id"]] = {
                 "takeoff_count": rw["takeoff_count"],
                 "utilization": rw["takeoff_count"] / max(1, total_possible),
