@@ -27,11 +27,11 @@ def load_data():
     return scenario, module_a, schedule
 
 
-def build_airport_geo(scenario):
+def build_airport_geo(scenario, schedule):
     """构建机场几何对象,坐标已经以米为单位的绝对 xy。"""
     hangar_xy = scenario.hangars[0].position_latlon
     # 解析器里 hangar.position_latlon 是 [lat, lon],需要转成 xy
-    from airport_sim.geo import latlon_to_xy
+    from airport_sim.geo import latlon_to_xy, polygon_main_axes
     ref_lat = scenario.ref_lat
     hangar_xy = latlon_to_xy(hangar_xy, ref_lat)
 
@@ -47,7 +47,32 @@ def build_airport_geo(scenario):
     for ch in scenario.channels:
         channels.append({"name": ch.name, "route": ch.route_xy})
 
-    return {"hangar": hangar_xy, "aprons": aprons, "runways": runways, "channels": channels}
+    # 计算每条虚拟跑道的矩形多边形,用于在动画中画出 lane 分隔
+    runway_lanes = []
+    for r in scenario.runways:
+        long_v, long_len, short_v, short_len = polygon_main_axes(r.polygon_xy)
+        lanes = [rw for rw in schedule.get("runway_lanes", []) if "center_xy" in rw]
+        n_lane = len(lanes)
+        lane_width = short_len / max(1, n_lane)
+        for rw in lanes:
+            cx, cy = rw["center_xy"]
+            dx_long = long_v[0] * long_len / 2
+            dy_long = long_v[1] * long_len / 2
+            dx_short = short_v[0] * lane_width / 2
+            dy_short = short_v[1] * lane_width / 2
+            poly = [
+                [cx + dx_long + dx_short, cy + dy_long + dy_short],
+                [cx + dx_long - dx_short, cy + dy_long - dy_short],
+                [cx - dx_long - dx_short, cy - dy_long - dy_short],
+                [cx - dx_long + dx_short, cy - dy_long + dy_short],
+            ]
+            runway_lanes.append({
+                "id": rw["id"],
+                "poly": poly,
+                "center_xy": rw["center_xy"],
+            })
+
+    return {"hangar": hangar_xy, "aprons": aprons, "runways": runways, "channels": channels, "runway_lanes": runway_lanes}
 
 
 def distribute_along_route(points, t0, t1):
@@ -228,8 +253,8 @@ def build_plane_tracks(scenario, module_a, schedule):
             elif state == "takeoff":
                 if runway_center != [0, 0]:
                     end_xy = [
-                        runway_center[0] + runway_takeoff_dir[0] * 250,
-                        runway_center[1] + runway_takeoff_dir[1] * 250,
+                        runway_center[0] + runway_takeoff_dir[0] * 500,
+                        runway_center[1] + runway_takeoff_dir[1] * 500,
                     ]
                     pts = distribute_along_route([runway_center, end_xy], t0, t1)
                     for pt in pts:
@@ -431,6 +456,16 @@ function drawScene() {{
   for (const r of geo.runways) {{
     drawPoly(r.poly, 'rgba(180,180,180,0.5)', '#7f8c8d', 2);
   }}
+  // 虚拟跑道 lane
+  for (const rw of geo.runway_lanes) {{
+    drawPoly(rw.poly, 'rgba(220,220,220,0.3)', '#555', 1);
+    const [cx, cy] = worldToCanvas(rw.center_xy[0], rw.center_xy[1]);
+    ctx.fillStyle = '#333';
+    ctx.font = '10px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(rw.id, cx, cy);
+    ctx.textAlign = 'left';
+  }}
   // 通道
   for (const c of geo.channels) {{
     drawRoute(c.route, 'rgba(52,152,219,0.6)', 2);
@@ -525,7 +560,7 @@ drawScene();
 
 def main():
     scenario, module_a, schedule = load_data()
-    geo = build_airport_geo(scenario)
+    geo = build_airport_geo(scenario, schedule)
     tracks = build_plane_tracks(scenario, module_a, schedule)
     duration = scenario.duration_sec
     output = ROOT / "output" / "flight_animation.html"
