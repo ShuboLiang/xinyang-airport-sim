@@ -7,19 +7,23 @@ from ..geo import nearest_long_edge_projection, distance_m
 class GreedyMaximizeSplit(RunwaySplitStrategy):
     """贪心最大化拆分:在安全前提下,尽量多分段、多分条。
     段数 = floor(跑道长度 / (起飞滑行距离 + 安全余量))
-    条数 = floor(跑道宽度 / 最小跑道宽度)
+    条数 = floor(跑道宽度 / max(固定最小宽度, 飞机宽度 × 宽度系数))
     """
 
     def split(self, runway, spec, config):
         cfg = config["runway_split"]
         min_lane_w = cfg["min_lane_width"]
+        multiplier = cfg.get("lane_width_multiplier", 1.5)
         safety = cfg["segment_safety_margin"]
         max_seg = cfg.get("max_segments", 0)
         max_lane = cfg.get("max_lanes", 0)
 
+        # 跑道宽度必须至少容纳飞机宽度 × 系数
+        required_lane_w = max(min_lane_w, spec.width * multiplier)
+
         seg_len = spec.takeoff_roll_distance + safety
         n_seg = max(1, int(runway.length_m // seg_len))
-        n_lane = max(1, int(runway.width_m // min_lane_w))
+        n_lane = max(1, int(runway.width_m // required_lane_w))
 
         if max_seg > 0:
             n_seg = min(n_seg, max_seg)
@@ -49,9 +53,12 @@ class ConservativeSplit(RunwaySplitStrategy):
     def split(self, runway, spec, config):
         cfg = config["runway_split"]
         min_lane_w = cfg["min_lane_width"]
+        multiplier = cfg.get("lane_width_multiplier", 1.5)
         max_lane = cfg.get("max_lanes", 0)
 
-        n_lane = max(1, int(runway.width_m // min_lane_w))
+        required_lane_w = max(min_lane_w, spec.width * multiplier)
+
+        n_lane = max(1, int(runway.width_m // required_lane_w))
         if max_lane > 0:
             n_lane = min(n_lane, max_lane)
 

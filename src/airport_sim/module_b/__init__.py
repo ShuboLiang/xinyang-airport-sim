@@ -48,11 +48,13 @@ class ModuleB:
             },
         )()
 
-        # 调整最小跑道宽度，确保能容纳最宽的机型
+        # 调整最小跑道宽度：按最宽机型宽度 × 宽度系数预留
+        # 具体 split 策略内部还会取 max(配置值, spec.width × multiplier)
         split_config = copy.deepcopy(self.config)
+        multiplier = split_config["runway_split"].get("lane_width_multiplier", 1.5)
         split_config["runway_split"]["min_lane_width"] = max(
             split_config["runway_split"]["min_lane_width"],
-            max_width,
+            max_width * multiplier,
         )
 
         all_lanes = []

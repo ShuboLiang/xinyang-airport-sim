@@ -24,6 +24,7 @@
   },
   "runway_split": {
     "min_lane_width": 12.0,
+    "lane_width_multiplier": 1.5,
     "segment_safety_margin": 50.0,
     "max_segments": 6,
     "max_lanes": 8
@@ -34,7 +35,7 @@
   },
   "module_a": {
     "allocation_strategy": "balanced",
-    "placement_strategy": "row_first"
+    "placement_strategy": "single_row"
   },
   "module_b": {
     "scheduling_strategy": "earliest_ready_first",

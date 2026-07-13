@@ -18,7 +18,10 @@
 3. 改造 `ModuleB`（`src/airport_sim/module_b/__init__.py`、`src/airport_sim/module_b/strategies.py`）
    - 新增 `run_incremental()` 支持使用外部跑道/通道状态；
    - 跑道、通道状态跨窗口保留，飞机分批调度；
-   - **新增相邻虚拟跑道冲突约束**：并排相邻的 lane 不能同时起飞（如 R1-1 与 R1-2 不能同时，R1-1 与 R1-3 可以同时），前后串行的 segment 互不影响。
+   - **新增相邻虚拟跑道冲突约束**：并排相邻的 lane 不能同时起飞（如 R1-1 与 R1-2 不能同时，R1-1 与 R1-3 可以同时），前后串行的 segment 互不影响；
+   - **跑道拆分按机型尺寸约束**：
+     - 每条虚拟小跑道长度 = `跑道长度 / 段数`，且 `段数 = floor(跑道长度 / (takeoff_roll_distance + safety_margin))`，保证每段长度 > 飞机最小起飞距离；
+     - 每条虚拟小跑道最小宽度 = `max(固定最小宽度, 飞机宽度 × lane_width_multiplier)`，默认 multiplier 为 1.5。
 
 4. 新增 `RollingScheduler`（`src/main.py`）
    - 按固定时间窗口推进；
@@ -71,7 +74,9 @@ python src/main.py --mode rolling --window_size 300 --output output/schedules_ro
 | 成功起飞 | 16 | 16 |
 | 总等待时间 | 728.9 s | 728.9 s |
 | 平均等待时间 | 45.6 s | 45.6 s |
-| 跑道拆分条数 | 5 | 5 |
+| 跑道拆分条数 | 3 | 3 |
+
+> 跑道条数从原来的 5 条变为 3 条，是因为加入了 `lane_width_multiplier = 1.5`：最宽机型 SU27 宽度 14.7 m × 1.5 = 22.05 m，82 m 宽跑道最多只能分出 3 条。
 
 ### 结果分析
 
