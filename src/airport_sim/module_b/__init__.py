@@ -67,7 +67,7 @@ class ModuleB:
     def _match_channels(self):
         """把通道匹配到停机坪。
         只保留起点在停机坪附近、终点在跑道附近的路线(过滤掉机库→停机坪的牵引路线)。
-        保留通道入口坐标,用于计算停机坪内滑行距离。
+        保留通道入口/出口坐标,用于计算停机坪内滑行距离和到跑道中心的距离。
         """
         apron_channels = {a.name: [] for a in self.scenario.aprons}
 
@@ -98,6 +98,7 @@ class ModuleB:
                     "name": ch.name,
                     "length": ch.length_m,
                     "entry_xy": ch_start,
+                    "exit_xy": ch_end,
                     "capacity": self.config["channel"]["capacity"],
                 })
 

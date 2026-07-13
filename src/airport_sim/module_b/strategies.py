@@ -109,6 +109,7 @@ class EarliestReadyFirst(SchedulingStrategy):
                     "occupancy": [],
                     "length": ch["length"],
                     "entry_xy": ch.get("entry_xy"),
+                    "exit_xy": ch.get("exit_xy"),
                     "apron_name": apron_name,
                 }
         return channel_state
@@ -199,8 +200,7 @@ class EarliestReadyFirst(SchedulingStrategy):
                         )
 
                 apron_taxi_time = apron_taxi_dist / plane.spec.taxi_speed
-                channel_taxi_time = ch_st["length"] / plane.spec.taxi_speed
-                total_taxi_time = apron_taxi_time + channel_taxi_time + channel_extra
+                base_channel_taxi_time = ch_st["length"] / plane.spec.taxi_speed
 
                 enter_channel_time = plane.ready_time + apron_taxi_time
 
@@ -212,9 +212,16 @@ class EarliestReadyFirst(SchedulingStrategy):
                     next_free = min(t[1] for t in active)
                     channel_enter = next_free
 
-                arrive_runway = channel_enter + channel_taxi_time + channel_extra
-
                 for rw in runways:
+                    # 复制一份基础通道滑行时间,再加上到该虚拟跑道中心的距离
+                    channel_taxi_time = base_channel_taxi_time
+                    if ch_st.get("exit_xy") and "center_xy" in rw:
+                        runway_center_dist = distance_m(ch_st["exit_xy"], rw["center_xy"])
+                        channel_taxi_time += runway_center_dist / plane.spec.taxi_speed
+
+                    total_taxi_time = apron_taxi_time + channel_taxi_time + channel_extra
+                    arrive_runway = channel_enter + channel_taxi_time + channel_extra
+
                     takeoff_time = self._earliest_takeoff_time(
                         rw, arrive_runway, plane.spec.runway_occupancy, runways
                     )
