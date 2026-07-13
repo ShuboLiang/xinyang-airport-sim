@@ -31,6 +31,16 @@ def _parse_time(value):
     return value
 
 
+def _parse_datetime(value):
+    """把 'Y,M,D,H,M,S' 解析成 datetime 对象,支持跨日期计算。"""
+    from datetime import datetime
+    parts = [int(x.strip()) for x in value.split(",")]
+    if len(parts) < 6:
+        raise ValueError(f"时间格式错误: {value}")
+    y, mo, d, h, mi, s = parts
+    return datetime(y, mo, d, h, mi, s)
+
+
 def _time_to_seconds(value):
     parts = [int(x.strip()) for x in value.split(",")]
     h, m, s = parts[3], parts[4], parts[5]
@@ -103,7 +113,10 @@ def parse_scenario(xml_path) -> Scenario:
         xy = polygon_to_xy(r["coords"], ref_lat)
         channels.append(Channel(name=r["name"], route_latlon=r["coords"], route_xy=xy))
 
-    duration = meta.get("end_sec", 0) - meta.get("start_sec", 0)
+    # 使用完整日期时间计算仿真时长,支持跨日期
+    start_dt = _parse_datetime(start_raw)
+    end_dt = _parse_datetime(end_raw)
+    duration = (end_dt - start_dt).total_seconds()
 
     return Scenario(
         name=meta.get("name", "Untitled"),
