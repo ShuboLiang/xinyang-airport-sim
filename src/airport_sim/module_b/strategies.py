@@ -1,7 +1,7 @@
 """跑道拆分策略 + 起飞调度策略的具体实现。"""
 import math
 from .base import RunwaySplitStrategy, SchedulingStrategy
-from ..geo import nearest_long_edge_projection, distance_m
+from ..geo import nearest_long_edge_projection, distance_m, polygon_main_axes, polygon_centroid
 
 
 class GreedyMaximizeSplit(RunwaySplitStrategy):
@@ -18,24 +18,31 @@ class GreedyMaximizeSplit(RunwaySplitStrategy):
         max_seg = cfg.get("max_segments", 0)
         max_lane = cfg.get("max_lanes", 0)
 
+        # 按跑道实际长边/短边方向拆分
+        long_v, long_len, short_v, short_len = polygon_main_axes(runway.polygon_xy)
+        rw_center = polygon_centroid(runway.polygon_xy)
+
         # 跑道宽度必须至少容纳飞机宽度 × 系数
         required_lane_w = max(min_lane_w, spec.width * multiplier)
 
         seg_len = spec.takeoff_roll_distance + safety
-        n_seg = max(1, int(runway.length_m // seg_len))
-        n_lane = max(1, int(runway.width_m // required_lane_w))
+        n_seg = max(1, int(long_len // seg_len))
+        n_lane = max(1, int(short_len // required_lane_w))
 
         if max_seg > 0:
             n_seg = min(n_seg, max_seg)
         if max_lane > 0:
             n_lane = min(n_lane, max_lane)
 
+        lane_width = short_len / n_lane
+
         lanes = []
-        b = runway.bounds
         for s in range(n_seg):
+            seg_offset = (s + 0.5 - n_seg / 2) * seg_len
             for l in range(n_lane):
-                cx = b["min_x"] + (s + 0.5) * (b["width"] / n_seg)
-                cy = b["min_y"] + (l + 0.5) * (b["height"] / n_lane)
+                lane_offset = (l + 0.5 - n_lane / 2) * lane_width
+                cx = rw_center[0] + long_v[0] * seg_offset + short_v[0] * lane_offset
+                cy = rw_center[1] + long_v[1] * seg_offset + short_v[1] * lane_offset
                 lanes.append({
                     "id": f"R{s+1}-{l+1}",
                     "segment": s,
@@ -56,17 +63,22 @@ class ConservativeSplit(RunwaySplitStrategy):
         multiplier = cfg.get("lane_width_multiplier", 1.5)
         max_lane = cfg.get("max_lanes", 0)
 
+        long_v, long_len, short_v, short_len = polygon_main_axes(runway.polygon_xy)
+        rw_center = polygon_centroid(runway.polygon_xy)
+
         required_lane_w = max(min_lane_w, spec.width * multiplier)
 
-        n_lane = max(1, int(runway.width_m // required_lane_w))
+        n_lane = max(1, int(short_len // required_lane_w))
         if max_lane > 0:
             n_lane = min(n_lane, max_lane)
 
+        lane_width = short_len / n_lane
+
         lanes = []
-        b = runway.bounds
         for l in range(n_lane):
-            cx = (b["min_x"] + b["max_x"]) / 2
-            cy = b["min_y"] + (l + 0.5) * (b["height"] / n_lane)
+            lane_offset = (l + 0.5 - n_lane / 2) * lane_width
+            cx = rw_center[0] + short_v[0] * lane_offset
+            cy = rw_center[1] + short_v[1] * lane_offset
             lanes.append({
                 "id": f"R1-{l+1}",
                 "segment": 0,

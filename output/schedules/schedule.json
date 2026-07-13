@@ -11,8 +11,8 @@
     "total_planes": 90,
     "placed": 74,
     "departed": 16,
-    "total_wait_sec": 1654.5,
-    "avg_wait_sec": 103.4,
+    "total_wait_sec": 1683.3,
+    "avg_wait_sec": 105.2,
     "runway_lanes": 3
   },
   "batches": [
@@ -194,24 +194,24 @@
       "id": "R1-1",
       "takeoff_count": 5,
       "center_xy": [
-        11957865.129274776,
-        2843044.5609596996
+        11957846.187960664,
+        2843319.2906439
       ]
     },
     {
       "id": "R1-2",
       "takeoff_count": 6,
       "center_xy": [
-        11957865.129274776,
-        2843299.0970799
+        11957865.98992172,
+        2843300.2291023
       ]
     },
     {
       "id": "R1-3",
       "takeoff_count": 5,
       "center_xy": [
-        11957865.129274776,
-        2843553.6332000997
+        11957885.791882778,
+        2843281.1675607
       ]
     }
   ],
@@ -257,7 +257,7 @@
       "takeoff_time": "15:42:57",
       "runway": "R1-1",
       "channel": "通道1",
-      "wait_sec": 24.7,
+      "wait_sec": 39.9,
       "departed": true
     },
     {
@@ -276,10 +276,10 @@
       "service_start_time": "15:00:41",
       "service_end_time": "15:40:41",
       "ready_time": "15:40:41",
-      "takeoff_time": "15:43:04",
+      "takeoff_time": "15:42:57",
       "runway": "R1-3",
       "channel": "通道1",
-      "wait_sec": 10.0,
+      "wait_sec": 39.2,
       "departed": true
     },
     {
@@ -298,10 +298,10 @@
       "service_start_time": "15:00:42",
       "service_end_time": "15:40:42",
       "ready_time": "15:40:42",
-      "takeoff_time": "15:43:34",
+      "takeoff_time": "15:43:27",
       "runway": "R1-2",
       "channel": "通道1",
-      "wait_sec": 78.0,
+      "wait_sec": 70.2,
       "departed": true
     },
     {
@@ -320,10 +320,10 @@
       "service_start_time": "15:00:42",
       "service_end_time": "15:40:42",
       "ready_time": "15:40:42",
-      "takeoff_time": "15:44:04",
+      "takeoff_time": "15:43:57",
       "runway": "R1-1",
       "channel": "通道1",
-      "wait_sec": 92.5,
+      "wait_sec": 100.0,
       "departed": true
     },
     {
@@ -342,10 +342,10 @@
       "service_start_time": "15:00:43",
       "service_end_time": "15:40:43",
       "ready_time": "15:40:43",
-      "takeoff_time": "15:44:04",
+      "takeoff_time": "15:43:57",
       "runway": "R1-3",
       "channel": "通道1",
-      "wait_sec": 70.0,
+      "wait_sec": 99.3,
       "departed": true
     },
     {
@@ -364,10 +364,10 @@
       "service_start_time": "15:00:44",
       "service_end_time": "15:40:44",
       "ready_time": "15:40:44",
-      "takeoff_time": "15:44:34",
+      "takeoff_time": "15:44:27",
       "runway": "R1-2",
       "channel": "通道1",
-      "wait_sec": 138.0,
+      "wait_sec": 130.2,
       "departed": true
     },
     {
@@ -386,10 +386,10 @@
       "service_start_time": "15:00:44",
       "service_end_time": "15:40:44",
       "ready_time": "15:40:44",
-      "takeoff_time": "15:45:04",
+      "takeoff_time": "15:44:57",
       "runway": "R1-1",
       "channel": "通道1",
-      "wait_sec": 152.5,
+      "wait_sec": 160.0,
       "departed": true
     },
     {
@@ -408,10 +408,10 @@
       "service_start_time": "15:02:03",
       "service_end_time": "15:42:03",
       "ready_time": "15:42:03",
-      "takeoff_time": "15:45:04",
+      "takeoff_time": "15:44:57",
       "runway": "R1-3",
       "channel": "通道2",
-      "wait_sec": 75.9,
+      "wait_sec": 49.9,
       "departed": true
     },
     {
@@ -430,10 +430,10 @@
       "service_start_time": "15:02:03",
       "service_end_time": "15:42:03",
       "ready_time": "15:42:03",
-      "takeoff_time": "15:45:34",
+      "takeoff_time": "15:45:27",
       "runway": "R1-2",
       "channel": "通道2",
-      "wait_sec": 87.8,
+      "wait_sec": 80.5,
       "departed": true
     },
     {
@@ -452,10 +452,10 @@
       "service_start_time": "15:02:04",
       "service_end_time": "15:42:04",
       "ready_time": "15:42:04",
-      "takeoff_time": "15:46:04",
+      "takeoff_time": "15:45:57",
       "runway": "R1-1",
       "channel": "通道2",
-      "wait_sec": 82.7,
+      "wait_sec": 110.5,
       "departed": true
     },
     {
@@ -474,10 +474,10 @@
       "service_start_time": "15:02:04",
       "service_end_time": "15:42:04",
       "ready_time": "15:42:04",
-      "takeoff_time": "15:46:04",
+      "takeoff_time": "15:45:57",
       "runway": "R1-3",
       "channel": "通道2",
-      "wait_sec": 136.5,
+      "wait_sec": 110.6,
       "departed": true
     },
     {
@@ -496,10 +496,10 @@
       "service_start_time": "15:02:05",
       "service_end_time": "15:42:05",
       "ready_time": "15:42:05",
-      "takeoff_time": "15:46:34",
+      "takeoff_time": "15:46:27",
       "runway": "R1-2",
       "channel": "通道2",
-      "wait_sec": 148.2,
+      "wait_sec": 140.8,
       "departed": true
     },
     {
@@ -518,10 +518,10 @@
       "service_start_time": "15:02:05",
       "service_end_time": "15:42:05",
       "ready_time": "15:42:05",
-      "takeoff_time": "15:47:04",
+      "takeoff_time": "15:46:57",
       "runway": "R1-1",
       "channel": "通道2",
-      "wait_sec": 142.9,
+      "wait_sec": 170.7,
       "departed": true
     },
     {
@@ -540,10 +540,10 @@
       "service_start_time": "15:02:06",
       "service_end_time": "15:42:06",
       "ready_time": "15:42:06",
-      "takeoff_time": "15:47:04",
+      "takeoff_time": "15:46:57",
       "runway": "R1-3",
       "channel": "通道2",
-      "wait_sec": 196.6,
+      "wait_sec": 170.7,
       "departed": true
     },
     {
@@ -562,10 +562,10 @@
       "service_start_time": "15:02:07",
       "service_end_time": "15:42:07",
       "ready_time": "15:42:07",
-      "takeoff_time": "15:47:34",
+      "takeoff_time": "15:47:27",
       "runway": "R1-2",
       "channel": "通道2",
-      "wait_sec": 208.2,
+      "wait_sec": 200.9,
       "departed": true
     },
     {
