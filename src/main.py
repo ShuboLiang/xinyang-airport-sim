@@ -472,16 +472,34 @@ def main():
     json_path.write_text(json.dumps(schedule_data, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\n  调度方案已保存: {json_path}")
 
-    csv_lines = ["plane_id,type,apron,slot_x,slot_y,row,col,depart_time,ready_time,takeoff_time,runway,channel,wait_sec,departed"]
+    csv_lines = [
+        "plane_id,type,apron,slot_x,slot_y,row,col,"
+        "depart_time,arrive_slot_time,service_start_time,service_end_time,ready_time,"
+        "channel_entry_time,channel_exit_time,channel_taxi_time,channel_taxi_dist,"
+        "arrive_runway_time,runway_wait_time,takeoff_time,takeoff_duration,"
+        "runway,channel,apron_taxi_time,apron_taxi_dist,wait_sec,departed"
+    ]
     for p in result_a["planes"]:
         csv_lines.append(",".join([
             str(p.id), p.aircraft_type, p.apron_name or "",
             f"{p.slot_x:.1f}", f"{p.slot_y:.1f}",
             str(p.slot_row), str(p.slot_col),
             fmt_time(p.depart_time) if p.apron_name else "",
+            fmt_time(p.arrive_slot_time) if p.arrive_slot_time > 0 else "",
+            fmt_time(p.service_start_time) if p.service_start_time > 0 else "",
+            fmt_time(p.service_end_time) if p.service_end_time > 0 else "",
             fmt_time(p.ready_time) if p.ready_time > 0 else "",
+            fmt_time(p.channel_entry_time) if p.departed else "",
+            fmt_time(p.channel_exit_time) if p.departed else "",
+            f"{p.channel_taxi_time:.1f}" if p.departed else "",
+            f"{p.channel_taxi_dist:.1f}" if p.departed else "",
+            fmt_time(p.arrive_runway_time) if p.departed else "",
+            f"{p.runway_wait_time:.1f}" if p.departed else "",
             fmt_time(p.takeoff_time) if p.departed else "",
+            f"{p.spec.runway_occupancy:.1f}" if p.departed else "",
             p.runway_id or "", p.channel_name or "",
+            f"{p.apron_taxi_time:.1f}" if p.apron_name else "",
+            f"{p.apron_taxi_dist:.1f}" if p.apron_name else "",
             f"{p.wait_time:.1f}" if p.departed else "",
             str(p.departed),
         ]))

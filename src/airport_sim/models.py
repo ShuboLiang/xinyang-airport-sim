@@ -122,3 +122,12 @@ class Plane:
     channel_name: Optional[str] = None
     wait_time: float = 0.0
     departed: bool = False
+
+    # 模块B 调度细节
+    apron_taxi_dist: float = 0.0
+    channel_entry_time: float = 0.0
+    channel_exit_time: float = 0.0
+    channel_taxi_time: float = 0.0
+    channel_taxi_dist: float = 0.0
+    arrive_runway_time: float = 0.0
+    runway_wait_time: float = 0.0

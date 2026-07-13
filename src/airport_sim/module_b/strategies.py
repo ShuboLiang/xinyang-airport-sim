@@ -213,6 +213,7 @@ class EarliestReadyFirst(SchedulingStrategy):
 
                 apron_taxi_time = apron_taxi_dist / plane.spec.taxi_speed
                 base_channel_taxi_time = ch_st["length"] / plane.spec.taxi_speed
+                base_channel_taxi_dist = ch_st["length"]
 
                 enter_channel_time = plane.ready_time + apron_taxi_time
 
@@ -225,11 +226,13 @@ class EarliestReadyFirst(SchedulingStrategy):
                     channel_enter = next_free
 
                 for rw in runways:
-                    # 复制一份基础通道滑行时间,再加上到该虚拟跑道中心的距离
+                    # 复制一份基础通道滑行时间/距离,再加上到该虚拟跑道中心的距离
                     channel_taxi_time = base_channel_taxi_time
+                    channel_taxi_dist = base_channel_taxi_dist
                     if ch_st.get("exit_xy") and "center_xy" in rw:
                         runway_center_dist = distance_m(ch_st["exit_xy"], rw["center_xy"])
                         channel_taxi_time += runway_center_dist / plane.spec.taxi_speed
+                        channel_taxi_dist += runway_center_dist
 
                     total_taxi_time = apron_taxi_time + channel_taxi_time + channel_extra
                     arrive_runway = channel_enter + channel_taxi_time + channel_extra
@@ -240,12 +243,14 @@ class EarliestReadyFirst(SchedulingStrategy):
                     if takeoff_time < best_takeoff:
                         best_takeoff = takeoff_time
                         best = (ch_name, channel_enter, total_taxi_time,
-                                apron_taxi_time, channel_taxi_time, rw)
+                                apron_taxi_time, channel_taxi_time, rw,
+                                channel_taxi_dist, arrive_runway)
 
             if best is None:
                 continue
 
-            ch_name, channel_enter, total_taxi_time, apron_taxi_time, channel_taxi_time, rw = best
+            ch_name, channel_enter, total_taxi_time, apron_taxi_time, channel_taxi_time, rw, \
+                channel_taxi_dist, arrive_runway = best
             takeoff_time = best_takeoff
 
             if takeoff_time + plane.spec.runway_occupancy > sim_duration:
@@ -257,6 +262,14 @@ class EarliestReadyFirst(SchedulingStrategy):
             plane.wait_time = takeoff_time - plane.ready_time - total_taxi_time + channel_extra
             plane.departed = True
             plane.state = "departed"
+
+            plane.apron_taxi_dist = apron_taxi_dist
+            plane.channel_entry_time = channel_enter
+            plane.channel_exit_time = channel_enter + channel_taxi_time
+            plane.channel_taxi_time = channel_taxi_time
+            plane.channel_taxi_dist = channel_taxi_dist
+            plane.arrive_runway_time = arrive_runway
+            plane.runway_wait_time = takeoff_time - arrive_runway
 
             rw["next_available_time"] = takeoff_time + plane.spec.takeoff_interval
             rw["takeoff_count"] += 1
