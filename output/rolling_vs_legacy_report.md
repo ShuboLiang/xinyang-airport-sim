@@ -17,7 +17,8 @@
 
 3. 改造 `ModuleB`（`src/airport_sim/module_b/__init__.py`、`src/airport_sim/module_b/strategies.py`）
    - 新增 `run_incremental()` 支持使用外部跑道/通道状态；
-   - 跑道、通道状态跨窗口保留，飞机分批调度。
+   - 跑道、通道状态跨窗口保留，飞机分批调度；
+   - **新增相邻虚拟跑道冲突约束**：并排相邻的 lane 不能同时起飞（如 R1-1 与 R1-2 不能同时，R1-1 与 R1-3 可以同时），前后串行的 segment 互不影响。
 
 4. 新增 `RollingScheduler`（`src/main.py`）
    - 按固定时间窗口推进；
@@ -31,7 +32,7 @@
 
 ## 单元测试结果
 
-运行 `tests/test_gap_filling.py` 和 `tests/test_rolling_scheduler.py`，全部通过：
+运行 `tests/test_gap_filling.py`、`tests/test_rolling_scheduler.py` 和 `tests/test_lane_conflict.py`，全部通过：
 
 ```
 ✓ test_basic_placement
@@ -42,9 +43,12 @@
 ✓ test_gap_filling_in_rolling
 ✓ test_slot_reuse_in_rolling
 ✓ test_legacy_vs_rolling
+✓ test_adjacent_lane_conflict
+✓ test_non_adjacent_can_overlap
 ```
 
-其中 `test_slot_reuse_in_rolling` 明确验证了槽位复用：在只能同时容纳约 3 架飞机的小停机坪上摆放 10 架飞机，总创建槽位数仅为 3，说明飞机起飞后槽位被成功回填。
+- `test_slot_reuse_in_rolling` 明确验证了槽位复用：在只能同时容纳约 3 架飞机的小停机坪上摆放 10 架飞机，总创建槽位数仅为 3，说明飞机起飞后槽位被成功回填。
+- `test_adjacent_lane_conflict` 验证了相邻 lane 不会同时起飞，间隔 lane 可以同时起飞。
 
 ## 集成验证：真实数据 `data/AirportSim2.xml`
 
@@ -81,8 +85,9 @@ python src/main.py --mode rolling --window_size 300 --output output/schedules_ro
 ### 结论
 
 - 改造后的代码功能正确，`rolling` 模式和 `gap_filling` 策略均可正常运行。
+- 相邻 lane 冲突约束已生效：真实数据起飞序列中，同一时刻起飞的跑道均为间隔 lane（如 R1-1/R1-3/R1-5 或 R1-2/R1-4），从未出现 R1-1/R1-2 这类相邻组合同时起飞。
 - 向后兼容：`legacy` 模式 + `single_row` 策略仍能得到与原系统一致的结果。
-- 当前数据集的瓶颈在保障时间，若要体现滚动调度和槽位回填的收益，需要：
+- 当前数据集的瓶颈在保障时间（`service_time = 2400 s`），因此总起飞数未因新增约束而下降；若要体现滚动调度和槽位回填的收益，需要：
   - 缩短飞机保障时间，或
   - 减小停机坪面积、增加飞机数量，使停机坪空间成为瓶颈。
 

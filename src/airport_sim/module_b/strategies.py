@@ -106,12 +106,55 @@ class EarliestReadyFirst(SchedulingStrategy):
                 }
         return channel_state
 
+    def _init_runway_state(self, runways):
+        """确保每条虚拟跑道都有 occupancy 列表,用于记录起飞占用时间段。"""
+        for rw in runways:
+            if "occupancy" not in rw:
+                rw["occupancy"] = []
+
+    def _neighbor_lanes(self, runways, rw):
+        """返回与 rw 同一段(segment)且左右相邻的虚拟跑道。"""
+        return [
+            r for r in runways
+            if r is not rw
+            and r.get("segment") == rw.get("segment")
+            and abs(r.get("lane", 0) - rw.get("lane", 0)) == 1
+        ]
+
+    def _earliest_takeoff_time(self, rw, arrive_runway, occupancy_duration, runways):
+        """考虑自身占用、自身 next_available_time 和左右相邻 lane 的占用,
+        返回该跑道上最早可起飞时刻。
+        """
+        takeoff_time = max(arrive_runway, rw["next_available_time"])
+        # 冲突来源:自己这条 lane + 左右相邻 lane
+        conflicting_lanes = [rw] + self._neighbor_lanes(runways, rw)
+
+        # 迭代处理冲突,直到没有冲突为止
+        while True:
+            end_time = takeoff_time + occupancy_duration
+            new_takeoff = takeoff_time
+            for lane in conflicting_lanes:
+                for occ in lane.get("occupancy", []):
+                    # 占用区间 [occ[0], occ[1]) 与 [takeoff_time, end_time) 是否重叠
+                    if not (end_time <= occ[0] or takeoff_time >= occ[1]):
+                        new_takeoff = max(new_takeoff, occ[1])
+                        break
+                if new_takeoff != takeoff_time:
+                    break
+            if new_takeoff == takeoff_time:
+                break
+            takeoff_time = new_takeoff
+
+        return takeoff_time
+
     def _do_schedule(self, planes, runways, channel_state, channels_map, sim_duration,
                      config, aprons=None):
         """核心调度逻辑,会修改 runways 和 channel_state。"""
         interval_cfg = config["channel"]
         channel_extra = interval_cfg["traversal_extra_time"]
         apron_polygons = {a.name: a.polygon_xy for a in aprons} if aprons else {}
+
+        self._init_runway_state(runways)
 
         ready = sorted([p for p in planes if p.ready_time > 0], key=lambda p: p.ready_time)
 
@@ -165,7 +208,9 @@ class EarliestReadyFirst(SchedulingStrategy):
                 arrive_runway = channel_enter + channel_taxi_time + channel_extra
 
                 for rw in runways:
-                    takeoff_time = max(arrive_runway, rw["next_available_time"])
+                    takeoff_time = self._earliest_takeoff_time(
+                        rw, arrive_runway, plane.spec.runway_occupancy, runways
+                    )
                     if takeoff_time < best_takeoff:
                         best_takeoff = takeoff_time
                         best = (ch_name, channel_enter, total_taxi_time,
@@ -189,6 +234,8 @@ class EarliestReadyFirst(SchedulingStrategy):
 
             rw["next_available_time"] = takeoff_time + plane.spec.takeoff_interval
             rw["takeoff_count"] += 1
+            rw["occupancy"].append((takeoff_time, takeoff_time + plane.spec.runway_occupancy))
+            rw["occupancy"].sort()
 
             ch_st = channel_state[ch_name]
             ch_st["occupancy"].append((channel_enter, channel_enter + channel_taxi_time))
