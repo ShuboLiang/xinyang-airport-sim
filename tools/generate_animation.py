@@ -50,11 +50,50 @@ def build_airport_geo(scenario):
     return {"hangar": hangar_xy, "aprons": aprons, "runways": runways, "channels": channels}
 
 
+def distribute_along_route(points, t0, t1):
+    """沿折线 points 从 t0 到 t1 按路程比例生成轨迹点。"""
+    if not points:
+        return []
+    if len(points) == 1:
+        return [{"t": t0, "x": points[0][0], "y": points[0][1]}]
+
+    total_len = 0.0
+    for i in range(len(points) - 1):
+        total_len += distance_m(points[i], points[i + 1])
+    if total_len < 1e-6:
+        return [{"t": t0, "x": points[0][0], "y": points[0][1]},
+                {"t": t1, "x": points[-1][0], "y": points[-1][1]}]
+
+    result = []
+    cum_len = 0.0
+    for i, pt in enumerate(points):
+        if i == 0:
+            t = t0
+        elif i == len(points) - 1:
+            t = t1
+        else:
+            cum_len += distance_m(points[i - 1], pt)
+            t = t0 + (t1 - t0) * (cum_len / total_len)
+        result.append({"t": t, "x": pt[0], "y": pt[1]})
+    return result
+
+
+def dedup_points(points, min_dist=1.0):
+    """删除距离过近的点。"""
+    if not points:
+        return points
+    out = [points[0]]
+    for pt in points[1:]:
+        if distance_m(pt, out[-1]) > min_dist:
+            out.append(pt)
+    return out
+
+
 def build_plane_tracks(scenario, module_a, schedule):
-    """为每架飞机构建关键轨迹点 (t, x, y, state)。"""
+    """为每架飞机构建沿实际路线行进的轨迹点 (t, x, y, state)。"""
     ref_lat = scenario.ref_lat
     hangar_xy = scenario.hangars[0].position_latlon
-    from airport_sim.geo import latlon_to_xy
+    from airport_sim.geo import latlon_to_xy, polygon_main_axes
     hangar_xy = latlon_to_xy(hangar_xy, ref_lat)
 
     # 从 schedule.json 建立 plane_id -> runway_center 的映射
@@ -74,24 +113,56 @@ def build_plane_tracks(scenario, module_a, schedule):
         runway = parts[10]
         slot_info[pid] = {"slot": [slot_x, slot_y], "runway": runway}
 
-    # 为每个停机坪找通道入口在停机坪长边的投影点(卸货点)
-    apron_unload = {}
     apron_polygons = {a.name: a.polygon_xy for a in scenario.aprons}
+
+    # 匹配牵引路线:起点离机库近,终点离停机坪近
+    tow_routes = {}
     for ch in scenario.channels:
-        if not ch.route_xy:
+        if not ch.route_xy or len(ch.route_xy) < 2:
             continue
-        entry = ch.route_xy[0]
-        # 找最近的停机坪
+        start = ch.route_xy[0]
+        end = ch.route_xy[-1]
+        if distance_m(start, hangar_xy) > 300:
+            continue
         best_apron = None
         best_dist = float("inf")
         for a in scenario.aprons:
-            d = distance_m(entry, a.centroid_xy)
+            d = distance_m(end, a.centroid_xy)
             if d < best_dist:
                 best_dist = d
                 best_apron = a.name
-        if best_apron and best_dist < 500:
-            proj, _ = nearest_long_edge_projection(entry, apron_polygons[best_apron])
-            apron_unload.setdefault(best_apron, proj)
+        if best_apron and best_dist < 500 and best_apron not in tow_routes:
+            tow_routes[best_apron] = ch.route_xy
+
+    # 匹配滑行通道:起点在停机坪附近,终点在跑道附近
+    taxi_channels = {}
+    for ch in scenario.channels:
+        if not ch.route_xy or len(ch.route_xy) < 2:
+            continue
+        start = ch.route_xy[0]
+        end = ch.route_xy[-1]
+        best_apron = None
+        best_dist = float("inf")
+        for a in scenario.aprons:
+            d = distance_m(start, a.centroid_xy)
+            if d < best_dist:
+                best_dist = d
+                best_apron = a.name
+        near_runway = False
+        for r in scenario.runways:
+            rw_center = [(r.bounds["min_x"] + r.bounds["max_x"]) / 2,
+                         (r.bounds["min_y"] + r.bounds["max_y"]) / 2]
+            if distance_m(end, rw_center) < 500:
+                near_runway = True
+                break
+        if best_apron and best_dist < 500 and near_runway and best_apron not in taxi_channels:
+            taxi_channels[best_apron] = ch.route_xy
+
+    # 计算跑道长边方向,用于起飞动画
+    runway_takeoff_dir = [1, 0]
+    if scenario.runways:
+        long_v, _, _, _ = polygon_main_axes(scenario.runways[0].polygon_xy)
+        runway_takeoff_dir = list(long_v)
 
     tracks = []
     for p in module_a["planes"]:
@@ -101,8 +172,15 @@ def build_plane_tracks(scenario, module_a, schedule):
         slot = info.get("slot", [hangar_xy[0], hangar_xy[1]])
         runway_id = info.get("runway", "")
         apron_name = p.get("apron", "")
-        unload = apron_unload.get(apron_name, hangar_xy)
         runway_center = runway_centers.get(runway_id, [0, 0])
+
+        # 该停机坪的牵引终点/卸货点
+        unload = hangar_xy
+        if apron_name in tow_routes:
+            unload = tow_routes[apron_name][-1]
+        elif apron_name in apron_polygons:
+            proj, _ = nearest_long_edge_projection(hangar_xy, apron_polygons[apron_name])
+            unload = proj
 
         points = []
         for ev in timeline:
@@ -113,26 +191,50 @@ def build_plane_tracks(scenario, module_a, schedule):
             if state == "hangar_wait":
                 points.append({"t": t0, "x": hangar_xy[0], "y": hangar_xy[1], "state": "hangar"})
             elif state == "tow_outbound":
-                points.append({"t": t0, "x": hangar_xy[0], "y": hangar_xy[1], "state": "tow"})
-                points.append({"t": t1, "x": unload[0], "y": unload[1], "state": "tow"})
+                route = tow_routes.get(apron_name, [hangar_xy, unload])
+                pts = distribute_along_route(route, t0, t1)
+                for pt in pts:
+                    pt["state"] = "tow"
+                points.extend(pts)
             elif state == "apron_taxi":
-                points.append({"t": t0, "x": unload[0], "y": unload[1], "state": "taxi"})
-                points.append({"t": t1, "x": slot[0], "y": slot[1], "state": "taxi"})
+                pts = distribute_along_route([unload, slot], t0, t1)
+                for pt in pts:
+                    pt["state"] = "taxi"
+                points.extend(pts)
             elif state in ("service_queue", "service"):
                 points.append({"t": t0, "x": slot[0], "y": slot[1], "state": "service"})
                 points.append({"t": t1, "x": slot[0], "y": slot[1], "state": "service"})
             elif state == "ready_wait_takeoff":
-                points.append({"t": t0, "x": slot[0], "y": slot[1], "state": "ready"})
-                if runway_center != [0, 0]:
-                    points.append({"t": t1, "x": runway_center[0], "y": runway_center[1], "state": "ready"})
+                ch_route = taxi_channels.get(apron_name, [])
+                if ch_route:
+                    entry = ch_route[0]
+                    exit_pt = ch_route[-1]
                 else:
-                    points.append({"t": t1, "x": slot[0], "y": slot[1], "state": "ready"})
+                    entry = slot
+                    exit_pt = runway_center if runway_center != [0, 0] else slot
+
+                path = [slot, entry]
+                if len(ch_route) > 2:
+                    path.extend(ch_route[1:-1])
+                path.append(exit_pt)
+                if runway_center != [0, 0]:
+                    path.append(runway_center)
+                path = dedup_points(path)
+
+                pts = distribute_along_route(path, t0, t1)
+                for pt in pts:
+                    pt["state"] = "ready"
+                points.extend(pts)
             elif state == "takeoff":
                 if runway_center != [0, 0]:
-                    points.append({"t": t0, "x": runway_center[0], "y": runway_center[1], "state": "takeoff"})
-                    # 起飞后沿跑道方向向前移动 200m
-                    end_xy = [runway_center[0] + 200, runway_center[1]]
-                    points.append({"t": t1, "x": end_xy[0], "y": end_xy[1], "state": "takeoff"})
+                    end_xy = [
+                        runway_center[0] + runway_takeoff_dir[0] * 250,
+                        runway_center[1] + runway_takeoff_dir[1] * 250,
+                    ]
+                    pts = distribute_along_route([runway_center, end_xy], t0, t1)
+                    for pt in pts:
+                        pt["state"] = "takeoff"
+                    points.extend(pts)
                 else:
                     points.append({"t": t0, "x": slot[0], "y": slot[1], "state": "takeoff"})
                     points.append({"t": t1, "x": slot[0], "y": slot[1], "state": "takeoff"})

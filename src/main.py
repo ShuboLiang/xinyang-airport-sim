@@ -446,6 +446,7 @@ def main():
         "runway_lanes": [{
             "id": rw["id"],
             "takeoff_count": rw["takeoff_count"],
+            "center_xy": rw.get("center_xy"),
         } for rw in module_b.runway_lanes],
         "planes": [{
             "id": p.id,
