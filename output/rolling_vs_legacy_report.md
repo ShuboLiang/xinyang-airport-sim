@@ -27,15 +27,20 @@
    - 通道增加 `exit_xy`（通道出口/跑道入口）；
    - 总滑行时间 = 停机坪内滑行 + 通道滑行 + 通道出口到虚拟跑道中心距离 / 滑行速度 + 额外余量。
 
-4. 新增 `RollingScheduler`（`src/main.py`）
+5. 新增 `RollingScheduler`（`src/main.py`）
    - 按固定时间窗口推进；
    - 每个窗口内：释放槽位 → 摆放飞机 → 调度起飞；
    - 默认窗口大小 300 秒，可通过 `--window_size` 调整。
 
-5. 命令行支持
+6. 命令行支持
    - `--mode rolling|legacy`：选择滚动模式或一次性全局调度；
    - `--placement single_row|gap_filling`：选择摆放策略；
    - `--window_size`：滚动窗口大小。
+
+7. 可视化动画
+   - 新增 `tools/generate_animation.py`；
+   - 根据 `schedule.csv` 和 `module_a_result.json` 生成 `output/flight_animation.html`；
+   - 在浏览器中播放飞机从机库出库、停机坪摆放、保障、滑向跑道、起飞的完整过程。
 
 ## 单元测试结果
 
