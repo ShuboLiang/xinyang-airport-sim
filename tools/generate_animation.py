@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """根据调度结果生成飞机调度过程 HTML 交互动画。"""
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -9,6 +10,9 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from airport_sim import parse_scenario
 from airport_sim.geo import distance_m, nearest_long_edge_projection
+
+# 动画起飞方向统一开关: +1 全部向跑道东北端起飞, -1 全部向西南端起飞
+UNIFIED_TAKEOFF_DIR = 1
 
 
 def time_to_sec(t: str, base="2026-06-27 15:00:00") -> float:
@@ -37,7 +41,9 @@ def build_airport_geo(scenario, schedule):
 
     aprons = []
     for a in scenario.aprons:
-        aprons.append({"name": a.name, "poly": a.polygon_xy})
+        long_v, _, _, _ = polygon_main_axes(a.polygon_xy)
+        heading = math.atan2(long_v[1], long_v[0])
+        aprons.append({"name": a.name, "poly": a.polygon_xy, "heading": heading})
 
     runways = []
     for r in scenario.runways:
@@ -50,14 +56,16 @@ def build_airport_geo(scenario, schedule):
     # 计算每条虚拟跑道的矩形多边形,用于在动画中画出 lane 分隔
     runway_lanes = []
     for r in scenario.runways:
-        long_v, long_len, short_v, short_len = polygon_main_axes(r.polygon_xy)
         lanes = [rw for rw in schedule.get("runway_lanes", []) if "center_xy" in rw]
-        n_lane = len(lanes)
-        lane_width = short_len / max(1, n_lane)
-        for rw in lanes:
+        if not lanes:
+            continue
+        long_v, long_len, short_v, short_len, seg_len, lane_width, n_seg, n_lane = \
+            _lane_grid_dims(lanes, r.polygon_xy)
+
+        for idx, rw in enumerate(lanes):
             cx, cy = rw["center_xy"]
-            dx_long = long_v[0] * long_len / 2
-            dy_long = long_v[1] * long_len / 2
+            dx_long = long_v[0] * seg_len / 2
+            dy_long = long_v[1] * seg_len / 2
             dx_short = short_v[0] * lane_width / 2
             dy_short = short_v[1] * lane_width / 2
             poly = [
@@ -66,10 +74,20 @@ def build_airport_geo(scenario, schedule):
                 [cx - dx_long - dx_short, cy - dy_long - dy_short],
                 [cx - dx_long + dx_short, cy - dy_long + dy_short],
             ]
+            # 标签放在 lane 中心略微向短轴正方向偏移,避免 lane 分隔线压字
+            label_xy = [
+                cx + short_v[0] * lane_width * 0.15,
+                cy + short_v[1] * lane_width * 0.15,
+            ]
+            seg_idx, lane_idx = _parse_runway_id(rw["id"])
             runway_lanes.append({
                 "id": rw["id"],
                 "poly": poly,
                 "center_xy": rw["center_xy"],
+                "label_xy": label_xy,
+                "idx": idx,
+                "seg_idx": seg_idx,
+                "lane_idx": lane_idx,
             })
 
     return {"hangar": hangar_xy, "aprons": aprons, "runways": runways, "channels": channels, "runway_lanes": runway_lanes}
@@ -114,6 +132,97 @@ def dedup_points(points, min_dist=1.0):
     return out
 
 
+def _parse_runway_id(rw_id: str):
+    """R3-2 -> (segment_index=3, lane_index=2)。"""
+    seg_part, lane_part = rw_id.split("-")
+    return int(seg_part[1:]), int(lane_part)
+
+
+def _lane_grid_dims(runway_lanes, runway_poly):
+    """从 schedule 的 lane 中心点反推每段长、每条宽以及跑道主轴。"""
+    from airport_sim.geo import polygon_main_axes
+    long_v, long_len, short_v, short_len = polygon_main_axes(runway_poly)
+
+    # 按 segment 分组
+    seg_centers = {}
+    seg_lane_offsets = {}
+    for rw in runway_lanes:
+        seg, lane = _parse_runway_id(rw["id"])
+        seg_centers.setdefault(seg, []).append(rw["center_xy"])
+        seg_lane_offsets.setdefault(seg, []).append((lane, rw["center_xy"]))
+
+    n_seg = len(seg_centers)
+    n_lane = max(len(v) for v in seg_lane_offsets.values()) if seg_lane_offsets else 1
+
+    if n_seg <= 1:
+        seg_len = long_len
+    else:
+        centers = []
+        for seg in sorted(seg_centers):
+            pts = seg_centers[seg]
+            c = [sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)]
+            centers.append(c)
+        spacings = []
+        for i in range(1, len(centers)):
+            d = (centers[i][0] - centers[i - 1][0]) * long_v[0] + \
+                (centers[i][1] - centers[i - 1][1]) * long_v[1]
+            spacings.append(d)
+        seg_len = sum(spacings) / len(spacings)
+
+    if n_lane <= 1:
+        lane_width = short_len
+    else:
+        # 取 segment 1(或任意)的 lane 中心,计算相邻 lane 在短轴方向上的间距
+        sample_seg = min(seg_lane_offsets)
+        offsets = []
+        for lane, c in seg_lane_offsets[sample_seg]:
+            offsets.append((lane, (c[0] - seg_centers[sample_seg][0][0]) * short_v[0] +
+                                (c[1] - seg_centers[sample_seg][0][1]) * short_v[1]))
+        offsets.sort()
+        diffs = [offsets[i][1] - offsets[i - 1][1] for i in range(1, len(offsets))]
+        lane_width = sum(diffs) / len(diffs) if diffs else short_len
+
+    return long_v, long_len, short_v, short_len, seg_len, lane_width, n_seg, n_lane
+
+
+def _lane_takeoff_path(start_xy, runway_id, runway_centers, runway_poly,
+                       runway_lanes, direction_sign=1, safety_margin=10.0):
+    """生成统一起飞方向的 takeoff 路径。
+
+    direction_sign=+1 表示所有飞机都向跑道东北端(长边正方向)起飞;
+    direction_sign=-1 表示都向西南端起飞。
+    飞机会先从通道出口滑到所在 segment 起飞端的反方向端(hold 端),再沿 lane 滑跑到起飞端。
+    """
+    lane_center = runway_centers.get(runway_id)
+    if lane_center is None or len(runway_poly) < 2 or not runway_lanes:
+        return [start_xy, start_xy]
+
+    long_v, _, short_v, _, seg_len, _, _, _ = _lane_grid_dims(runway_lanes, runway_poly)
+    half = seg_len / 2.0
+
+    # lane 两端点: ep1=西南端, ep2=东北端
+    ep1 = [lane_center[0] - long_v[0] * half, lane_center[1] - long_v[1] * half]
+    ep2 = [lane_center[0] + long_v[0] * half, lane_center[1] + long_v[1] * half]
+
+    if direction_sign >= 0:
+        hold_pt, takeoff_pt = ep1, ep2  # 在西南端等待,向东北起飞
+        takeoff_sign = 1.0
+    else:
+        hold_pt, takeoff_pt = ep2, ep1  # 在东北端等待,向西南起飞
+        takeoff_sign = -1.0
+
+    # 起飞端留安全余量
+    end_pt = [
+        takeoff_pt[0] - long_v[0] * safety_margin * takeoff_sign,
+        takeoff_pt[1] - long_v[1] * safety_margin * takeoff_sign,
+    ]
+
+    path = dedup_points([start_xy, hold_pt, end_pt], min_dist=1.0)
+    if len(path) < 2:
+        path = [start_xy, end_pt]
+    return path
+
+
 def build_plane_tracks(scenario, module_a, schedule):
     """为每架飞机构建沿实际路线行进的轨迹点 (t, x, y, state)。"""
     ref_lat = scenario.ref_lat
@@ -139,6 +248,11 @@ def build_plane_tracks(scenario, module_a, schedule):
         slot_info[pid] = {"slot": [slot_x, slot_y], "runway": runway}
 
     apron_polygons = {a.name: a.polygon_xy for a in scenario.aprons}
+
+    # 加载机型尺寸,用于在停机位画出带长宽的飞机
+    aircraft_specs = json.loads(
+        (ROOT / "config" / "aircraft_specs.json").read_text(encoding="utf-8")
+    )
 
     # 匹配牵引路线:起点离机库近,终点离停机坪近
     tow_routes = {}
@@ -252,7 +366,7 @@ def build_plane_tracks(scenario, module_a, schedule):
                     pt["state"] = "ready"
                 points.extend(pts)
             elif state == "takeoff":
-                # takeoff 阶段:从通道出口沿跑道长边方向滑跑到跑道末端
+                # takeoff 阶段:从通道出口进入分配的虚拟跑道,再滑跑到该 lane 远端
                 ch_route = taxi_channels.get(apron_name, [])
                 if ch_route:
                     start_xy = ch_route[-1]
@@ -261,12 +375,13 @@ def build_plane_tracks(scenario, module_a, schedule):
                 else:
                     start_xy = slot
 
-                # 沿跑道长边方向,从入口滑到远端
-                end_xy = [
-                    start_xy[0] + runway_takeoff_dir[0] * (runway_length / 2),
-                    start_xy[1] + runway_takeoff_dir[1] * (runway_length / 2),
-                ]
-                pts = distribute_along_route([start_xy, end_xy], t0, t1)
+                path = _lane_takeoff_path(
+                    start_xy, runway_id, runway_centers,
+                    scenario.runways[0].polygon_xy,
+                    schedule.get("runway_lanes", []),
+                    direction_sign=UNIFIED_TAKEOFF_DIR
+                )
+                pts = distribute_along_route(path, t0, t1)
                 for pt in pts:
                     pt["state"] = "takeoff"
                 points.extend(pts)
@@ -275,12 +390,18 @@ def build_plane_tracks(scenario, module_a, schedule):
                 points.append({"t": t1, "x": slot[0], "y": slot[1], "state": "ready"})
 
         if points:
+            takeoff_times = [pt["t"] for pt in points if pt["state"] == "takeoff"]
+            spec = aircraft_specs.get(p["type"], {})
             tracks.append({
                 "id": pid,
                 "type": p["type"],
                 "apron": apron_name,
                 "points": points,
-                "departed": any(ev["state"] == "takeoff" for ev in timeline),
+                "departed": bool(takeoff_times),
+                "takeoff_start": takeoff_times[0] if takeoff_times else None,
+                "takeoff_end": takeoff_times[-1] if takeoff_times else None,
+                "length": spec.get("length", 5.0),
+                "width": spec.get("width", 3.0),
             })
 
     return tracks
@@ -466,9 +587,9 @@ function drawScene() {{
   // 虚拟跑道 lane
   for (const rw of geo.runway_lanes) {{
     drawPoly(rw.poly, 'rgba(220,220,220,0.3)', '#555', 1);
-    const [cx, cy] = worldToCanvas(rw.center_xy[0], rw.center_xy[1]);
+    const [cx, cy] = worldToCanvas(rw.label_xy[0], rw.label_xy[1]);
     ctx.fillStyle = '#333';
-    ctx.font = '10px Arial';
+    ctx.font = '8px Arial';
     ctx.textAlign = 'center';
     ctx.fillText(rw.id, cx, cy);
     ctx.textAlign = 'left';
@@ -488,15 +609,51 @@ function drawScene() {{
   ctx.fillText('机库', hx + 8, hy);
 
   // 飞机
+  const apronHeading = {{}};
+  for (const a of geo.aprons) apronHeading[a.name] = a.heading;
+
   let departedCount = 0;
   for (const t of tracks) {{
+    // 起飞完成的飞机不再画在跑道上,模拟离场
+    if (t.departed && currentTime > t.takeoff_end) {{
+      if (currentTime >= t.takeoff_start) departedCount++;
+      continue;
+    }}
     const pos = getPlanePos(t, currentTime);
-    const [px, py] = worldToCanvas(pos.x, pos.y);
     ctx.fillStyle = stateColors[pos.state] || '#000';
-    ctx.beginPath();
-    ctx.arc(px, py, 4, 0, Math.PI * 2);
-    ctx.fill();
-    if (pos.state === 'takeoff') departedCount++;
+
+    // 静止状态(机库/保障/等待)按实际长宽画矩形,移动状态画圆点
+    if (['hangar', 'service', 'ready'].includes(pos.state)) {{
+      const heading = apronHeading[t.apron] || 0;
+      const cos = Math.cos(heading);
+      const sin = Math.sin(heading);
+      const hl = (t.length || 5) / 2;
+      const hw = (t.width || 3) / 2;
+      const corners = [
+        [pos.x + cos*hl - sin*hw, pos.y + sin*hl + cos*hw],
+        [pos.x - cos*hl - sin*hw, pos.y - sin*hl + cos*hw],
+        [pos.x - cos*hl + sin*hw, pos.y - sin*hl - cos*hw],
+        [pos.x + cos*hl + sin*hw, pos.y + sin*hl - cos*hw],
+      ];
+      ctx.beginPath();
+      const [x0, y0] = worldToCanvas(corners[0][0], corners[0][1]);
+      ctx.moveTo(x0, y0);
+      for (let i = 1; i < corners.length; i++) {{
+        const [xi, yi] = worldToCanvas(corners[i][0], corners[i][1]);
+        ctx.lineTo(xi, yi);
+      }}
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }} else {{
+      const [px, py] = worldToCanvas(pos.x, pos.y);
+      ctx.beginPath();
+      ctx.arc(px, py, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }}
+    if (t.departed && currentTime >= t.takeoff_start) departedCount++;
   }}
 
   // 时间

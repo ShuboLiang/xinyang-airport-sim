@@ -9,16 +9,5 @@
     "runway_occupancy": 30,
     "taxi_speed": 6.0,
     "takeoff_roll_distance": 150.0
-  },
-  "SU27": {
-    "name": "SU27",
-    "description": "重型战斗机(示例扩展机型)",
-    "length": 21.9,
-    "width": 14.7,
-    "service_time": 600,
-    "takeoff_interval": 120,
-    "runway_occupancy": 60,
-    "taxi_speed": 8.0,
-    "takeoff_roll_distance": 600.0
   }
 }
