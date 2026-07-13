@@ -88,7 +88,20 @@ class RollingScheduler:
             if not self._has_more_work():
                 break
 
-        return self.module_a.get_result(), self.result_b or self._empty_result_b()
+        return self.module_a.get_result(), self._build_final_result_b()
+
+    def _build_final_result_b(self):
+        """汇总所有窗口的调度结果。"""
+        departed = [p for p in self.module_a.planes if p.departed]
+        total_wait = sum(p.wait_time for p in departed)
+        final = {
+            "departed_count": len(departed),
+            "departed_planes": departed,
+            "total_wait_time": total_wait,
+            "avg_wait_time": total_wait / len(departed) if departed else 0.0,
+            "runways": self.runway_lanes or self.module_b.runway_lanes,
+        }
+        return self.module_b._build_result(final)
 
     def _has_more_work(self):
         """是否还有未出库飞机,或还有已 ready 但未起飞的飞机。"""
@@ -266,7 +279,7 @@ def main():
     for name, count in result_a["apron_usage"].items():
         print(f"    {name}: {count} 架")
 
-    placed = [p for p in result_a["planes"] if p.state == "placed"]
+    placed = [p for p in result_a["planes"] if p.apron_name]
     print(f"\n  成功摆放: {len(placed)} / {len(result_a['planes'])} 架")
     if placed:
         print(f"  首批就绪时刻: {fmt_time(min(p.ready_time for p in placed))}")

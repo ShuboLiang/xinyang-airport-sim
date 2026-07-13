@@ -213,6 +213,7 @@ class ModuleA:
         for p in actual_batch[:placed]:
             p.tow_batch = self._batch_idx
             p.apron_name = apron.name
+            p.state = "placed"
             p.depart_time = depart_time
             p.arrive_apron_time = arrive_time
             p.unload_point = unload_point
@@ -220,6 +221,7 @@ class ModuleA:
             taxi_dist = distance_m(unload_point, [p.slot_x, p.slot_y])
             taxi_time = taxi_dist / p.spec.taxi_speed
             p.apron_taxi_time = taxi_time
+            p.apron_taxi_dist = taxi_dist
 
             p.arrive_slot_time = arrive_time + taxi_time
             self.apron_usage[apron.name] += 1
