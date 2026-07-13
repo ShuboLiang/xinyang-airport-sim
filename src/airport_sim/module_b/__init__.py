@@ -33,7 +33,11 @@ class ModuleB:
         self.result = None
 
     def _split_runways(self):
-        """拆分所有跑道。按最保守（需求最大）的机型规格确定分段长度和跑道宽度。"""
+        """拆分所有跑道。按最保守（需求最大）的机型规格确定分段长度和跑道宽度。
+
+        若配置中未显式指定段数,则默认按通道数量分段:每个通道对应一段,
+        段中心位于该通道出口在跑道中心线上的投影。
+        """
         # 在所有机型规格中找出最保守参数：最大滑跑距离、最大宽度
         max_roll_distance = max(spec.takeoff_roll_distance for spec in self.specs.values())
         max_width = max(spec.width for spec in self.specs.values())
@@ -56,6 +60,28 @@ class ModuleB:
             split_config["runway_split"]["min_lane_width"],
             max_width * multiplier,
         )
+
+        # 收集所有“停机坪→跑道”的通道出口,作为分段中心候选
+        # 过滤条件与 _match_channels 一致:起点在停机坪附近,终点在跑道附近
+        from ..geo import polygon_centroid
+        segment_centers = []
+        for ch in self.scenario.channels:
+            if not ch.route_xy or len(ch.route_xy) < 2:
+                continue
+            ch_start = ch.route_xy[0]
+            ch_end = ch.route_xy[-1]
+
+            near_apron = any(
+                distance_m(ch_start, apron.centroid_xy) < 500
+                for apron in self.scenario.aprons
+            )
+            near_runway = any(
+                distance_m(ch_end, polygon_centroid(rw.polygon_xy)) < 500
+                for rw in self.scenario.runways
+            )
+            if near_apron and near_runway:
+                segment_centers.append(ch_end)
+        split_config["runway_split"]["segment_centers_xy"] = segment_centers
 
         all_lanes = []
         for rw in self.scenario.runways:

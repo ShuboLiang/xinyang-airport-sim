@@ -17,6 +17,7 @@ class GreedyMaximizeSplit(RunwaySplitStrategy):
         safety = cfg["segment_safety_margin"]
         max_seg = cfg.get("max_segments", 0)
         max_lane = cfg.get("max_lanes", 0)
+        segment_centers_xy = cfg.get("segment_centers_xy", [])
 
         # 按跑道实际长边/短边方向拆分
         long_v, long_len, short_v, short_len = polygon_main_axes(runway.polygon_xy)
@@ -26,19 +27,43 @@ class GreedyMaximizeSplit(RunwaySplitStrategy):
         required_lane_w = max(min_lane_w, spec.width * multiplier)
 
         seg_len = spec.takeoff_roll_distance + safety
-        n_seg = max(1, int(long_len // seg_len))
         n_lane = max(1, int(short_len // required_lane_w))
-
-        if max_seg > 0:
-            n_seg = min(n_seg, max_seg)
         if max_lane > 0:
             n_lane = min(n_lane, max_lane)
 
         lane_width = short_len / n_lane
 
+        # 段数:优先按提供的通道出口数量,否则按跑道长度自动计算
+        if segment_centers_xy:
+            n_seg = len(segment_centers_xy)
+        else:
+            n_seg = max(1, int(long_len // seg_len))
+        if max_seg > 0:
+            n_seg = min(n_seg, max_seg)
+
+        # 计算每段中心在跑道中心线上的投影,并限制在跑道范围内
+        half = long_len / 2.0
+        seg_half = seg_len / 2.0
+        if segment_centers_xy:
+            projections = []
+            for pt in segment_centers_xy:
+                proj = (pt[0] - rw_center[0]) * long_v[0] + (pt[1] - rw_center[1]) * long_v[1]
+                # 保证整段落在跑道内
+                proj = max(-half + seg_half, min(half - seg_half, proj))
+                projections.append(proj)
+            projections.sort()
+            # 如果通道出口过于集中导致段重叠,则均匀拉开到至少 seg_len
+            for i in range(1, len(projections)):
+                if projections[i] - projections[i - 1] < seg_len:
+                    mid = (projections[i] + projections[i - 1]) / 2.0
+                    projections[i - 1] = mid - seg_len / 2.0
+                    projections[i] = mid + seg_len / 2.0
+            seg_offsets = projections[:n_seg]
+        else:
+            seg_offsets = [(s + 0.5 - n_seg / 2) * seg_len for s in range(n_seg)]
+
         lanes = []
-        for s in range(n_seg):
-            seg_offset = (s + 0.5 - n_seg / 2) * seg_len
+        for s, seg_offset in enumerate(seg_offsets):
             for l in range(n_lane):
                 lane_offset = (l + 0.5 - n_lane / 2) * lane_width
                 cx = rw_center[0] + long_v[0] * seg_offset + short_v[0] * lane_offset
