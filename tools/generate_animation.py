@@ -183,11 +183,13 @@ def build_plane_tracks(scenario, module_a, schedule):
         if best_apron and best_dist < 500 and near_runway and best_apron not in taxi_channels:
             taxi_channels[best_apron] = ch.route_xy
 
-    # 计算跑道长边方向,用于起飞动画
+    # 计算跑道长边方向和长度,用于起飞动画
     runway_takeoff_dir = [1, 0]
+    runway_length = 0.0
     if scenario.runways:
-        long_v, _, _, _ = polygon_main_axes(scenario.runways[0].polygon_xy)
+        long_v, long_len, _, _ = polygon_main_axes(scenario.runways[0].polygon_xy)
         runway_takeoff_dir = list(long_v)
+        runway_length = long_len
 
     tracks = []
     for p in module_a["planes"]:
@@ -238,12 +240,11 @@ def build_plane_tracks(scenario, module_a, schedule):
                     entry = slot
                     exit_pt = runway_center if runway_center != [0, 0] else slot
 
+                # ready 阶段:从停机位滑到通道出口(跑道入口)
                 path = [slot, entry]
                 if len(ch_route) > 2:
                     path.extend(ch_route[1:-1])
                 path.append(exit_pt)
-                if runway_center != [0, 0]:
-                    path.append(runway_center)
                 path = dedup_points(path)
 
                 pts = distribute_along_route(path, t0, t1)
@@ -251,18 +252,24 @@ def build_plane_tracks(scenario, module_a, schedule):
                     pt["state"] = "ready"
                 points.extend(pts)
             elif state == "takeoff":
-                if runway_center != [0, 0]:
-                    end_xy = [
-                        runway_center[0] + runway_takeoff_dir[0] * 500,
-                        runway_center[1] + runway_takeoff_dir[1] * 500,
-                    ]
-                    pts = distribute_along_route([runway_center, end_xy], t0, t1)
-                    for pt in pts:
-                        pt["state"] = "takeoff"
-                    points.extend(pts)
+                # takeoff 阶段:从通道出口沿跑道长边方向滑跑到跑道末端
+                ch_route = taxi_channels.get(apron_name, [])
+                if ch_route:
+                    start_xy = ch_route[-1]
+                elif runway_center != [0, 0]:
+                    start_xy = runway_center
                 else:
-                    points.append({"t": t0, "x": slot[0], "y": slot[1], "state": "takeoff"})
-                    points.append({"t": t1, "x": slot[0], "y": slot[1], "state": "takeoff"})
+                    start_xy = slot
+
+                # 沿跑道长边方向,从入口滑到远端
+                end_xy = [
+                    start_xy[0] + runway_takeoff_dir[0] * (runway_length / 2),
+                    start_xy[1] + runway_takeoff_dir[1] * (runway_length / 2),
+                ]
+                pts = distribute_along_route([start_xy, end_xy], t0, t1)
+                for pt in pts:
+                    pt["state"] = "takeoff"
+                points.extend(pts)
             elif state == "ready":
                 points.append({"t": t0, "x": slot[0], "y": slot[1], "state": "ready"})
                 points.append({"t": t1, "x": slot[0], "y": slot[1], "state": "ready"})
