@@ -28,8 +28,32 @@ class BalancedAllocation(AllocationStrategy):
         return min(aprons, key=lambda a: current_counts.get(a.name, 0))
 
 
+class NearestOverflowAllocation(AllocationStrategy):
+    """最近优先+溢出:总是选距离机库最近的停机坪;
+    若最近的没有空位(已满),选次近的。
+    等价于牵引任务的 SPT(最短处理时间优先)调度。
+    """
+
+    def __init__(self):
+        self._dist_cache = {}
+
+    def _dist(self, apron, scenario):
+        key = apron.name
+        if key not in self._dist_cache:
+            from ..geo import distance_m, polygon_to_xy
+            hangar_xy = polygon_to_xy(
+                [scenario.hangars[0].position_latlon], scenario.ref_lat
+            )[0]
+            self._dist_cache[key] = distance_m(apron.centroid_xy, hangar_xy)
+        return self._dist_cache[key]
+
+    def select(self, aprons, current_counts, scenario):
+        return min(aprons, key=lambda a: self._dist(a, scenario))
+
+
 ALLOCATION_STRATEGIES = {
     "balanced": BalancedAllocation,
+    "nearest_overflow": NearestOverflowAllocation,
 }
 
 

@@ -3,3 +3,8 @@ __pycache__/
 .venv/
 output/
 
+# docs 目录只保留 tex 和 pdf
+docs/*
+!docs/*.tex
+!docs/*.pdf
+

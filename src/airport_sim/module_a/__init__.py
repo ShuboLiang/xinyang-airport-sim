@@ -155,10 +155,16 @@ class ModuleA:
         if not pending:
             return 0
 
-        # 选择停机坪
-        apron = self.alloc_strategy.select(
-            self.scenario.aprons, self.apron_usage, self.scenario
-        )
+        # 选择停机坪:按策略排序后跳过没有空位的
+        max_w = max(p.spec.width for p in pending)
+        sorted_aprons = self._sorted_aprons_for_alloc()
+        apron = None
+        for cand in sorted_aprons:
+            if self._count_available_slots(cand, max_w) > 0:
+                apron = cand
+                break
+        if apron is None:
+            return 0
 
         route = self.apron_routes.get(apron.name)
         if route:
@@ -195,7 +201,6 @@ class ModuleA:
         self.route_return_free[route_name] = return_depart_time + safety_gap
 
         # 估算可用槽位,截取实际可摆放的飞机
-        max_w = max(p.spec.width for p in pending)
         available_slots = self._count_available_slots(apron, max_w)
         actual_batch = pending[:available_slots]
 
@@ -304,6 +309,13 @@ class ModuleA:
             plane.service_end_time = start + plane.spec.service_time
             plane.ready_time = plane.service_end_time
             slot["available_at"] = plane.service_end_time + transfer_time
+
+    def _sorted_aprons_for_alloc(self):
+        """按当前分配策略对停机坪排序,用于溢出选择。"""
+        aprons = list(self.scenario.aprons)
+        if hasattr(self.alloc_strategy, '_dist_cache'):
+            return sorted(aprons, key=lambda a: self.alloc_strategy._dist(a, self.scenario))
+        return sorted(aprons, key=lambda a: self.apron_usage.get(a.name, 0))
 
     def _count_available_slots(self, apron, width):
         """估算该停机坪在单排布局下还能放多少架(保守估算,按u向宽度)。"""

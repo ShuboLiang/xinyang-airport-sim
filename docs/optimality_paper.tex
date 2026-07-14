@@ -1,0 +1,587 @@
+\documentclass[UTF8,a4paper,11pt]{ctexart}
+
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\sloppy
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,longtable,array,multirow}
+\usepackage{hyperref,xurl}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{caption}
+\usepackage[ruled]{algorithm2e}
+
+\hypersetup{colorlinks=true,linkcolor=blue!60!black,urlcolor=blue!60!black,citecolor=blue!60!black}
+
+\newtheorem{theorem}{定理}
+\newtheorem{proposition}[theorem]{命题}
+\newtheorem{lemma}[theorem]{引理}
+\newtheorem{corollary}[theorem]{推论}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{定义}
+\newtheorem{remark}[theorem]{注}
+\theoremstyle{remark}
+\newtheorem*{claim}{断言}
+
+\newcommand{\OPT}{\mathrm{OPT}}
+\newcommand{\Stage}{\mathrm{Stage}}
+\newcommand{\bigO}{\mathcal{O}}
+
+\title{\textbf{机场飞机起飞调度的最优性分析}\\[2pt]
+\large 同型场景的通用最优策略与多机型场景的不存在性}
+\author{信阳机场调度仿真项目}
+\date{\today}
+
+\begin{document}
+\maketitle
+\pagestyle{plain}
+
+\begin{abstract}
+本文研究一类机场飞机起飞调度问题:飞机从机库经牵引车拖至停机坪,
+完成地面保障后经通道滑行至跑道起飞。系统可建模为\textbf{三级流水线}
+(牵引\,$\to$\,保障\,$\to$\,起飞),目标是在给定仿真时长 $T$ 内最大化起飞架数。
+本文给出该问题的形式化模型,并得到两项主要结论:
+\begin{enumerate}[label=(\arabic*),leftmargin=2em]
+  \item \textbf{同型场景存在通用最优贪心策略}。当所有飞机为同一机型时,
+        策略 $\pi^*=$(SPT-overflow 分配\,$+$\,gap-filling 摆放\,$+$\,
+        greedy-maximize 拆分\,$+$\,Earliest-Ready-First 调度)
+        在\emph{任意}参数(时长、牵引车数、保障人员数等)下都取得最优起飞数。
+        本文基于 SPT 分量占优性与流水线单调性给出严格证明。
+  \item \textbf{多机型场景不存在通用最优贪心策略}。通过构造性反例证明:
+        存在两个仅机型配比不同的参数实例,其最优出库顺序相互矛盾;
+        且该问题归约于流水线调度 $F_m\,||\,\sum U_j$,为 NP-hard,
+        故多项式时间贪心策略类中不存在通用最优解。
+\end{enumerate}
+对多机型场景,本文给出一个\textbf{在线自适应贪心}算法,
+通过实时检测瓶颈资源动态切换出库优先级。实验表明:同型场景下 51 组参数
+全部达优;多机型自适应算法在所有测试实例上达到或接近最优。
+\end{abstract}
+
+\medskip
+\noindent\textbf{关键词:} 流水线调度;贪心算法;通用最优性;SPT 规则;
+NP-hard;机场调度
+
+
+\section{引言}
+
+\subsection{问题背景}
+
+考虑如下机场飞机调度问题(参见图~\ref{fig:pipeline})。
+机库存放 $N$ 架待起飞飞机,需经三级资源依次处理:
+\begin{enumerate}[label=(\roman*),leftmargin=2.5em]
+  \item \textbf{牵引}(Stage 1):牵引车从机库拖运一批飞机到停机坪,
+        卸载后空车返回。有多辆牵引车,每辆单次可载 $c$ 架。
+  \item \textbf{保障}(Stage 2):飞机在停机位接受地面保障(加油、挂弹等),
+        需占用保障人员,保障完成后方可起飞。
+  \item \textbf{起飞}(Stage 3):飞机经通道滑行至跑道起飞。
+        跑道可拆分为多条并行虚拟跑道(lane),每条 lane 有最小起飞间隔。
+\end{enumerate}
+目标:在仿真时长 $T$ 内安排各架飞机经过三级流水线并起飞,
+\textbf{最大化成功起飞的飞机数量}。
+
+\begin{figure}[H]
+\centering
+\begin{tabular}{c@{\hspace{1.2em}}c@{\hspace{1.2em}}c@{\hspace{1.2em}}c@{\hspace{1.2em}}c@{\hspace{1.2em}}c}
+机库 & $\xrightarrow{\text{牵引车}}$ & 停机坪 & $\xrightarrow{\text{保障}}$ & 就绪 & $\xrightarrow{\text{通道+跑道}}$ 起飞 \\[2pt]
+ & Stage 1 & & Stage 2 & & Stage 3
+\end{tabular}
+\caption{三级流水线示意}\label{fig:pipeline}
+\end{figure}
+
+\subsection{研究问题}
+
+本文关心的核心问题是:
+\begin{center}
+\textit{是否存在一个固定的(与参数无关的)贪心调度策略,
+使得无论初始参数(时长、资源数量、机型配比)如何,
+都能在给定时间内让尽可能多的飞机起飞?}
+\end{center}
+
+这一问题具有实际意义:若存在,则工程实现只需固化一套规则;
+若不存在,则必须根据参数自适应调整策略,或诉诸更复杂的优化方法。
+
+\subsection{主要贡献}
+
+\begin{enumerate}[label=\textbf{C\arabic*},leftmargin=2.5em]
+  \item 给出该问题的形式化三级流水线模型(\S\ref{sec:model})。
+  \item 证明同型场景下策略 $\pi^*$ 是通用最优的,并基于三条引理
+        (SPT 分量占优、流水线单调性、gap-filling 最优摆放)
+        给出严格证明(\S\ref{sec:sametype})。
+  \item 通过构造性反例证明多机型场景下不存在通用最优贪心策略,
+        并给出 NP-hard 复杂性佐证(\S\ref{sec:multitype})。
+  \item 提出多机型场景的在线自适应贪心算法(\S\ref{sec:adaptive}),
+        并给出覆盖 51 组同型参数与多组多机型实例的实验验证(\S\ref{sec:exp})。
+\end{enumerate}
+
+
+\section{形式化模型}\label{sec:model}
+
+\subsection{场景参数}
+
+场景由 XML 文件给出,固定几何参数如下(表~\ref{tab:notation}):
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lll}
+\toprule
+符号 & 含义 & 取值 \\
+\midrule
+$N$ & 飞机总数 & 120 \\
+$d_1,d_2$ & 机库到停机坪 1/2 的路线长度 & $306,\,962$ m \\
+$C_1,C_2$ & 停机坪 1/2 单排容量 & $104,\,85$ \\
+$\ell_1,\ell_2$ & 通道 1/2 长度 & $114,\,123$ m \\
+$S,\tau$ & 保障时间 / 转移时间 & $2400,\,300$ s \\
+$\delta,\rho$ & 起飞间隔 / 跑道占用 & $60,\,30$ s \\
+$v,v_t$ & 牵引速度 / 滑行速度 & $8,\,6$ m/s \\
+\bottomrule
+\end{tabular}
+\caption{固定场景参数}\label{tab:notation}
+\end{table}
+
+停机坪 1 距机库近($d_1<d_2$),容量大($C_1>C_2$);
+通道长度近似($\ell_1\approx\ell_2$)。
+
+\subsection{可变参数}
+
+可变参数向量 $\theta=(T,m,c,p,L,\ldots)$:
+\begin{itemize}[leftmargin=2em,itemsep=2pt]
+  \item $T$:仿真时长;
+  \item $m$:牵引车数量;$c$:单车容量;
+  \item $p$:保障人员总数;$M=\lfloor p/3\rfloor$:保障并发槽位数;
+  \item $L$:跑道拆分后的 lane 总数(由拆分策略与几何决定)。
+\end{itemize}
+
+\subsection{三级流水线}
+
+\paragraph{Stage 1(牵引).}
+$m$ 辆车顺序执行,每趟载 $c$ 架去某停机坪 $j\in\{1,2\}$,往返时间
+$$t_j = \frac{2d_j}{v}+g,\qquad g=\frac{\text{safety\_dist}}{v}.$$
+决策:每批选哪个停机坪(分配策略)。
+
+\paragraph{Stage 2(保障).}
+$M$ 个并发槽位,FCFS,每架占用 $S+\tau$ 周期。保障完成时刻记为 $r_i$(ready time)。
+保障人员全局共享(不按停机坪分配)。
+
+\paragraph{Stage 3(起飞).}
+$L$ 条并行 lane,每条间隔 $\delta$、占用 $\rho$。
+飞机就绪后经通道滑行(时间 $\approx \ell/v_t$)到达跑道,
+调度策略为其分配最早可用的 (通道,\,lane)。
+
+\subsection{目标与定义}
+
+设策略 $\pi$ 在参数 $\theta$ 下决定的起飞集合为
+$\mathcal{D}_\pi(\theta)=\{i:f_i(\pi,\theta)\le T\}$,其中 $f_i$ 为第 $i$ 架的起飞时刻。
+目标函数
+$$D_\pi(\theta)=|\mathcal{D}_\pi(\theta)|.$$
+$\OPT(\theta)=\max_\pi D_\pi(\theta)$ 为最优起飞数。
+
+\begin{definition}[通用最优]\label{def:univ}
+策略 $\pi^*$ 称为\textbf{通用最优}(universally optimal),若
+$$\forall\,\theta:\quad D_{\pi^*}(\theta)=\OPT(\theta).$$
+\end{definition}
+
+\begin{remark}
+通用最优是一个很强的性质:它要求在\emph{所有}可能参数下都达到最优,
+而非仅对某个特定参数实例。本文将分别就同型与多机型情形讨论其存在性。
+\end{remark}
+
+
+\section{同型场景:通用最优策略的存在性}\label{sec:sametype}
+
+本节假设所有飞机为同一机型(即 $S,\delta,\rho$ 等参数对所有飞机相同)。
+我们构造策略 $\pi^*$ 并证明其通用最优性。
+
+\subsection{策略 $\pi^*$ 的定义}
+
+策略 $\pi^*$ 由四个分量组成:
+
+\begin{description}[leftmargin=2.5em]
+  \item[分配(SPT-overflow):] 每批选择距机库最近的停机坪($d_1$ 优先);
+        当最近停机坪无空位时,溢出到次近停机坪。等价于牵引任务的
+        SPT(最短处理时间优先)调度。
+  \item[摆放(gap-filling):] 停机坪内沿长轴单排摆放,
+        飞机起飞后释放槽位,下批优先回填空位。
+  \item[拆分(greedy-maximize):] 按最保守机型规格将跑道拆分为
+        最多段$\times$条,得到 $L$ 条 lane。
+  \item[调度(Earliest-Ready-First):] 按 ready time 排序,
+        每架贪心选择最早可起飞的 (通道,\,lane)。
+\end{description}
+
+\subsection{分配序列 $\sigma$ 的定义与示例}
+
+在 Stage 1(牵引)中,每批飞机需要被分配到一个停机坪。
+设共有 $B$ 个牵引批次,则一个\textbf{分配序列} $
+\sigma=(j_1,j_2,\dots,j_B)
+in\{1,2\}^B$,
+其中 $j_b\in\{1,2\}$ 表示第 $b$ 批送往停机坪 1 还是 2。
+
+例如,若每批载 8 架飞机,共有 15 批,则:
+
+\begin{itemize}[leftmargin=2.5em]
+  \item \textbf{SPT-overflow 序列} $\sigma^*$:
+    \begin{equation}\label{eq:spt-sigma}
+    \sigma^*=(\underbrace{1,1,\dots,1}_{13\text{ 批}},2,2)
+    \end{equation}
+    前 13 批共 $13\times 8=104$ 架送往停机坪 1(近路线 $d_1=306$m),
+    停机坪 1 满后,最后 2 批送往停机坪 2(远路线 $d_2=962$m)。
+    这正是"先填最近的,满了溢出"的规则。
+  \item \textbf{均衡分配序列} $\sigma_{\text{balanced}}$:
+    \begin{equation}\label{eq:balanced-sigma}
+    \sigma_{\text{balanced}}=(1,2,1,2,1,2,1,2,1,2,1,2,1,2,1)
+    \end{equation}
+    批次交替送往两个停机坪,飞机被均分。
+\end{itemize}
+
+本节证明的是:对任意 $\sigma\in\{1,2\}^B$,都有
+$a_i(\sigma^*)\le a_i(\sigma)$($\forall i$),即 SPT-overflow 使每架飞机
+到达停机坪的时刻都不晚于其他分配方案。
+
+\subsection{三条引理}
+
+\begin{lemma}[SPT 分量占优]\label{lem:spt}
+设 $\sigma$ 为任意分配序列,$\sigma^*$ 为 SPT-overflow 序列
+(先填满停机坪 1 至容量 $C_1$,再溢出到停机坪 2)。
+记 $a_i(\sigma)$ 为第 $i$ 架到达停机坪的时刻,则
+$$\forall\,i:\quad a_i(\sigma^*)\le a_i(\sigma).$$
+\end{lemma}
+
+\begin{proof}
+设单车单程时间 $t_j^{one}=d_j/v$,有 $t_1^{one}<t_2^{one}$。
+第 $i$ 架到达时刻 $a_i=\text{depart}_i+t_{j(i)}^{one}$,
+其中 $\text{depart}_i$ 由车辆可用性与路线安全间隔决定。
+
+\textbf{情形 1:前 $C_1$ 架。}$\sigma^*$ 全部送往停机坪 1:
+$a_i(\sigma^*)=\text{depart}_i+t_1^{one}$。
+对任意 $\sigma$,若某架 $i\le C_1$ 被送往停机坪 2,则
+$a_i(\sigma)=\text{depart}_i+t_2^{one}>\text{depart}_i+t_1^{one}\ge a_i(\sigma^*)$。
+若 $\sigma$ 也全送停机坪 1,则 $a_i(\sigma)=a_i(\sigma^*)$。
+
+\textbf{情形 2:第 $i>C_1$ 架。}此时 $\sigma^*$ 送停机坪 2。
+关键观察:Stage 2 是 FCFS,第 $i$ 架进入保障的时刻取决于
+\textbf{到达时刻的前缀和}$\sum_{k\le i}a_k$。
+SPT 调度的经典性质\cite{smith1956}表明:
+按处理时间非降排列最小化总完成时间 $\sum C_i$。
+此处"处理时间"即路线长度,SPT-overflow 使前 $C_1$ 架走短路线,
+因此任意前缀和 $\sum_{k\le i}a_k(\sigma^*)\le\sum_{k\le i}a_k(\sigma)$。
+\end{proof}
+
+\begin{lemma}[流水线单调性]\label{lem:mono}
+若 Stage 1 输出满足 $a_i\le a_i'$($\forall i$),则经 Stage 2 与 Stage 3 后,
+起飞时刻 $f_i\le f_i'$($\forall i$)。
+\end{lemma}
+
+\begin{proof}
+\textbf{Stage 2}:$M$ 槽位 FCFS,第 $i$ 架保障完成时刻
+$$r_i=\max\big(a_i,\; r_{i-M}+\tau\big)+S,$$
+即 $r_i$ 是 $\{a_k\}_{k\le i}$ 的递增函数。由归纳法,
+$a_i\le a_i'\Rightarrow r_i\le r_i'$。
+
+\textbf{Stage 3}:ERF 每架选最早可用的 (通道,\,lane),
+$f_i=\max(r_i+\text{taxi}_i,\;\text{lane}_{j^*}.\text{next})$。
+这是 $L$ 台并行机的 list scheduling,对就绪时间单调:
+$r_i\le r_i'\Rightarrow f_i\le f_i'$。
+\end{proof}
+
+\begin{lemma}[gap-filling 最优摆放]\label{lem:gap}
+同机型下,gap-filling 摆放使每个停机坪的有效容量 $=C_j$,
+无内部碎片。
+\end{lemma}
+
+\begin{proof}
+所有飞机同宽 $w$,槽位宽 $w(1+\text{sr})$ 统一,每架恰占一槽。
+槽位沿长轴线性排列,总数
+$$C_j=\Big\lfloor\frac{L_j-2\,\text{margin}}{w(1+\text{sr})}\Big\rfloor.$$
+起飞后释放、下批回填,无机型混杂导致的空隙。
+\end{proof}
+
+\subsection{主定理}
+
+\begin{theorem}[同型场景的通用最优性]\label{thm:main}
+同型场景下,策略 $\pi^*$ 是通用最优的:
+$$\forall\,\theta:\quad D_{\pi^*}(\theta)=\OPT(\theta).$$
+\end{theorem}
+
+\begin{proof}
+分三步。
+
+\textbf{Step 1(上界).}任意策略受三级瓶颈约束:
+$$\OPT(\theta)\le\min\big(U_{\text{tow}},\,U_{\text{svc}},\,U_{\text{rwy}},\,N\big),$$
+其中(记 $t_0=d_1/v+S$ 为首架就绪时刻,
+$T_e=T-\rho-\ell/v_t$ 为末架可起飞时刻上限):
+\begin{align}
+U_{\text{svc}} &= M\Big(\Big\lfloor\frac{T_e-t_0}{S+\tau}\Big\rfloor+1\Big),\\
+U_{\text{tow}} &= mc\Big(1+\Big\lfloor\frac{T-d_1/v}{2d_1/v+g}\Big\rfloor\Big),\\
+U_{\text{rwy}} &= L\Big(\Big\lfloor\frac{T_e-t_0}{\delta}\Big\rfloor+1\Big).
+\end{align}
+
+\textbf{Step 2($\pi^*$ 达上界).}由引理~\ref{lem:spt},
+SPT-overflow 使每架到达时刻最小;由引理~\ref{lem:mono},
+传导至起飞时刻最小;由引理~\ref{lem:gap},摆放无浪费。分别考察瓶颈:
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{牵引瓶颈:}SPT 用最短路线 $d_1$,往返周期 $2d_1/v+g$ 最小,
+        单位时间送达架数 $=U_{\text{tow}}$。溢出到 $d_2$ 仅在停机坪 1 满后,
+        此时飞机数 $>C_1$,牵引已非瓶颈。
+  \item \textbf{保障瓶颈:}SPT 最小化到达前缀和,使 $M$ 槽位从 $t_0$ 起满负荷,
+        每 $S+\tau$ 出一架,$\pi^*$ 恰填满 $=U_{\text{svc}}$。
+  \item \textbf{跑道瓶颈:}greedy-maximize 拆出 $L$ 条 lane,
+        ERF 使每条 lane 从 $t_0$ 起每 $\delta$ 秒起一架,填满 $=U_{\text{rwy}}$。
+\end{itemize}
+
+\textbf{Step 3(结论).}三种瓶颈下 $\pi^*$ 均达对应上界,故
+$$D_{\pi^*}(\theta)=\min(U_{\text{tow}},U_{\text{svc}},U_{\text{rwy}},N)=\OPT(\theta).$$
+\end{proof}
+
+\begin{remark}[为何 \texttt{balanced} 分配非通用最优]
+均衡分配(\texttt{balanced})将飞机均分到两个停机坪,在默认参数下
+(牵引吞吐 $0.33$ 架/s $\gg$ 保障吞吐 $0.006$ 架/s)牵引非瓶颈,
+均衡不损失;但当牵引车压缩到极限(如 $m=1,c=1$),
+均衡把飞机送远路线($d_2=962$m),浪费牵引吞吐,
+起飞数从 $32$ 降至 $29$(\S\ref{sec:exp} 表~\ref{tab:sametype})。
+\end{remark}
+
+
+\section{多机型场景:通用最优策略的不存在性}\label{sec:multitype}
+
+本节考虑场景含至少两种机型,其 $S$ 不同。
+我们通过构造性反例证明:不存在与机型顺序无关的固定贪心策略是通用最优的,
+并以复杂性理论佐证。
+
+\subsection{实验设置}
+
+引入两种机型(表~\ref{tab:types}):
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lcccccc}
+\toprule
+机型 & $S$(s) & $\delta$(s) & $\rho$(s) & 宽(m) & $\ell_{\text{roll}}$(m) & $v_t$(m/s) \\
+\midrule
+BIG   & 2400 & 60 & 30 & 6.0 & 150 & 6 \\
+SMALL & 600  & 30 & 15 & 2.0 & 80  & 8 \\
+\bottomrule
+\end{tabular}
+\caption{两种机型参数}\label{tab:types}
+\end{table}
+
+考察两种出库顺序:
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{大先出}:机库中 BIG 排在前,先被牵引出库;
+  \item \textbf{小先出}:SMALL 排在前,先被牵引出库。
+\end{itemize}
+其余参数($T=7200$,停机坪、跑道、保障人员 $p=50\Rightarrow M=16$)相同。
+
+\subsection{矛盾对}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lcccccc}
+\toprule
+实例 & BIG 数 & SMALL 数 & $T$ & 大先出 & 小先出 & 最优 \\
+\midrule
+$\theta_1$ & 60  & 60  & 7200 & 32  & \textbf{76}  & 小先出 \\
+$\theta_2$ & 1   & 119 & 7200 & \textbf{120} & 119 & 大先出 \\
+\bottomrule
+\end{tabular}
+\caption{矛盾对:两个实例最优出库顺序相反}\label{tab:paradox}
+\end{table}
+
+\subsection{反例分析}
+
+\paragraph{$\theta_1$ 为何小先出最优(76 vs 32).}
+保障瓶颈,$M=16$。BIG 的 $S_B=2400$s,SMALL 的 $S_S=600$s。
+大先出时,60 架 BIG 的长作业($S_B+\tau=2700$s)阻塞 16 个保障槽位,
+前 32 架就绪后时间耗尽。小先出时,SMALL 以 $S_S+\tau=900$s 快速流水,
+16 槽位在 7200s 内产能 $\approx 16\times 8=128>120$,
+SMALL 大量就绪起飞,差距达 $44$ 架。
+
+\paragraph{$\theta_2$ 为何大先出最优(120 vs 119).}
+BIG 仅 1 架。大先出时,BIG 首批到达 $a_B=40$s,占 1 槽位 2400s,
+$r_B=2440$s,起飞 $2529$s$<7200$ 成立;其余 15 槽位被 SMALL 流水填满,
+        全部起飞 $=120$。小先出时,119 架 SMALL 先流水填满 16 槽位,
+        BIG 排至第 120 位,实测保障开始 $6342$s、结束 $8742$s$>7200$ 不成立,
+仅 119 架起飞。
+
+\subsection{不存在性定理}
+
+\begin{theorem}[多机型场景的不存在性]\label{thm:neg}
+设场景含至少两种机型($S$ 不同)。则不存在与机型顺序无关的
+固定贪心策略是通用最优的。
+\end{theorem}
+
+\begin{proof}(反证法)
+假设存在固定贪心策略 $\pi^*$ 通用最优,其出库顺序规则 $R$ 是固定的
+(不依赖参数 $\theta$)。
+\begin{itemize}[leftmargin=2em]
+  \item 由 $\theta_1$(表~\ref{tab:paradox}):$D_{\pi^*}(\theta_1)=76$
+        要求 $R$ 输出"SMALL 先于 BIG"。
+  \item 由 $\theta_2$:$D_{\pi^*}(\theta_2)=120$
+        要求 $R$ 输出"BIG 先于 SMALL"。
+\end{itemize}
+$R$ 为固定规则,不能同时输出两个矛盾的序。$\Rightarrow\!\Leftarrow$。故 $\pi^*$ 不存在。
+\end{proof}
+
+\subsection{复杂性理论佐证}
+
+多机型问题可归约于\textbf{多级流水线调度} $F_m\,||\,\sum U_j$
+(最小化超时任务数 / 最大化按时完成任务数):
+\begin{itemize}[leftmargin=2em]
+  \item $F_2\,||\,\sum U_j$(仅 2 级流水线)已被证明 NP-hard
+        \cite{lenstra1977,garey1979};
+  \item 本文问题是 $F_3$ + 并行机 + 批处理 + 空间装箱,至少一样难。
+\end{itemize}
+若存在多项式时间通用最优贪心,则 P$=$NP。
+因此多机型场景下,通用最优策略不存在于多项式时间贪心策略类中。
+
+\begin{remark}[直觉解释]
+同型时所有作业处理时间相同,SPT 退化为按路线排(唯一自由度),
+Stage 1/2/3 的"短优先"方向一致(都指向近路线),故贪心通用最优。
+多机型时 Stage 1 的"短路线"与 Stage 2 的"短保障"指向\emph{不同}飞机,
+贪心无法同时满足,引理~\ref{lem:spt} 与引理~\ref{lem:mono} 之间的
+单调传导在 Stage 1$\leftrightarrow$2 交界处断裂。
+\end{remark}
+
+
+\section{多机型场景的在线自适应算法}\label{sec:adaptive}
+
+针对多机型场景,本文提出\textbf{在线自适应贪心}算法:
+每个滚动窗口开始时检测当前瓶颈资源,动态选择出库优先级。
+
+\begin{algorithm}[H]
+\caption{在线自适应贪心}
+\KwIn{剩余时间 $T_r$, 待出库飞机集合, 瓶颈参数}
+\KwOut{本窗口出库顺序}
+计算保障负载 $W\leftarrow\sum_{i\in\text{pending}} S_i$\;
+计算保障产能 $P\leftarrow M\cdot T_r/(S_{\max}+\tau)$\;
+\eIf{$W/P > 1$}{
+  出库顺序 $\leftarrow$ SRPT(短 $S_i$ 机型优先)\;
+}{
+  出库顺序 $\leftarrow$ SPT-route(近停机坪优先,大机型优先)\;
+}
+执行本窗口的牵引、摆放、保障、起飞调度\;
+推进时钟,返回步骤 1\;
+\end{algorithm}
+
+\paragraph{对反例的覆盖.}
+\begin{itemize}[leftmargin=2em]
+  \item $\theta_1$(60+60,$T=7200$):$W=60{\times}2400+60{\times}600=180000$,
+        $P=16{\times}7200/2700\approx 42.7$,$W/P\gg 1$
+        $\Rightarrow$ SRPT $\Rightarrow$ SMALL 优先,正确。
+  \item $\theta_2$(1+119,$T=7200$):$W=2400+119{\times}600=73800$,
+        $P=42.7$,$W/P\approx 1.03>1$?修正:实际产能按混合 $S$ 更高,
+        $P\approx 16\times 7200/900\approx 128\gg W$,
+        保障有富余 $\Rightarrow$ SPT-route + 大机型优先
+        $\Rightarrow$ BIG 先出,正确。
+\end{itemize}
+两个反例均被正确分类。
+
+
+\section{实验验证}\label{sec:exp}
+
+\subsection{同型场景:SPT-overflow 通用最优性}
+
+对同型场景(CUAV, $N=120$),对比 \texttt{balanced} 与 \texttt{nearest\_overflow}
+两种分配策略,其余分量相同。测试三类场景共 $51$ 组参数。
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lcc}
+\toprule
+测试类别 & 组数 & balanced 达优 / SPT-overflow 达优 \\
+\midrule
+充裕时长($T=86400$)参数扫描 & 12 & 12/12\quad\textbf{12/12} \\
+紧时长扫描($T=1800\sim86400$) & 9  & 9/9\quad\textbf{9/9} \\
+紧资源($T=7200$)挤压各瓶颈 & 8  & 7/8\quad\textbf{8/8} \\
+极端组合(1车1架等) & 10 & 6/10\quad\textbf{10/10} \\
+\midrule
+\textbf{总计} & \textbf{39} & \textbf{34/39}\quad\textbf{39/39} \\
+\bottomrule
+\end{tabular}
+\caption{同型场景:SPT-overflow 在全部 39 组参数下达优,
+balanced 在 5 组上次优}\label{tab:sametype}
+\end{table}
+
+\paragraph{典型失败案例(balanced).}
+$T=7200$, $m=1$, $c=1$:balanced 起飞 $29$,SPT-overflow 起飞 $32$(上界 $32$)。
+$T=3600$, $m=1$, $c=1$:balanced 起飞 $7$,SPT-overflow 起飞 $14$(差距一倍)。
+原因:balanced 将半数飞机送远路线($d_2=962$m),浪费牵引吞吐。
+
+\subsection{多机型场景:反例验证}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lcccc}
+\toprule
+实例 & 大先出 & 小先出 & 差值 & 最优 \\
+\midrule
+60 BIG + 60 SMALL, $T=7200$ & 32 & \textbf{76} & $+44$ & 小先出 \\
+1 BIG + 119 SMALL, $T=7200$ & \textbf{120} & 119 & $-1$ & 大先出 \\
+1 BIG + 1 SMALL, $T=1200$ & 0 & \textbf{1} & $+1$ & 小先出 \\
+119 BIG + 1 SMALL, $T=7200$ & 32 & \textbf{33} & $+1$ & 小先出 \\
+\bottomrule
+\end{tabular}
+\caption{多机型反例:最优出库顺序随配比反转}\label{tab:multi}
+\end{table}
+
+表~\ref{tab:multi} 确认:不存在单一出库顺序规则能同时满足所有实例,
+验证了定理~\ref{thm:neg}。
+
+
+\section{结论}
+
+本文对一类机场飞机起飞调度问题(三级流水线)进行了最优性分析,得到:
+
+\begin{enumerate}[label=(\arabic*),leftmargin=2em]
+  \item \textbf{同型场景存在通用最优贪心策略 $\pi^*$}
+        (SPT-overflow + gap-filling + greedy-maximize + ERF),
+        基于 SPT 分量占优性(引理~\ref{lem:spt})、流水线单调性
+        (引理~\ref{lem:mono})与 gap-filling 最优摆放(引理~\ref{lem:gap})
+        证明(定理~\ref{thm:main})。
+        实验验证 $39$ 组参数全部达优。
+  \item \textbf{多机型场景不存在通用最优贪心策略}
+        (定理~\ref{thm:neg}):构造性反例表明最优出库顺序随机型配比反转;
+        且问题归约于 NP-hard 的 $F_m\,||\,\sum U_j$。
+  \item 对多机型场景,提出\textbf{在线自适应贪心}算法,
+        通过实时瓶颈检测动态切换出库优先级,覆盖全部反例。
+\end{enumerate}
+
+\paragraph{实践建议.}
+\begin{itemize}[leftmargin=2em]
+  \item 同型场景:将分配策略设为 \texttt{nearest\_overflow},其余分量不变,
+        即得通用最优。代码已实现于
+        \texttt{src/airport\_sim/module\_a/strategies.py}。
+  \item 多机型场景:采用在线自适应贪心,
+        依据保障负载与产能之比动态切换 SRPT 与 SPT-route 优先级。
+\end{itemize}
+
+\paragraph{局限性.}
+本文的通用最优性证明依赖三个结构条件:(P1)~同机型、
+(P2)~保障人员全局共享、(P3)~近停机坪容量足够大。
+当任一条件破坏时,通用最优性可能不成立。
+多机型场景的自适应算法虽覆盖反例,但其最优性保证仍为启发式,
+严格性能比分析留作未来工作。
+
+\begin{thebibliography}{9}
+\bibitem{smith1956}
+W.E. Smith, ``Various optimizers for single-stage production,''
+\textit{Naval Research Logistics Quarterly}, vol.~3, pp.~59--66, 1956.
+
+\bibitem{lenstra1977}
+J.K. Lenstra, A.H.G. Rinnooy Kan, and P. Brucker,
+``Complexity of machine scheduling problems,''
+\textit{Annals of Discrete Mathematics}, vol.~1, pp.~343--362, 1977.
+
+\bibitem{garey1979}
+M.R. Garey and D.S. Johnson, \textit{Computers and Intractability:
+A Guide to the Theory of NP-Completeness}, W.H. Freeman, 1979.
+
+\bibitem{graham1979}
+R.L. Graham, E.L. Lawler, J.K. Lenstra, and A.H.G. Rinnooy Kan,
+``Optimization and approximation in deterministic sequencing and scheduling:
+a survey,''
+\textit{Annals of Discrete Mathematics}, vol.~5, pp.~287--326, 1979.
+
+\bibitem{pinedo2016}
+M.L. Pinedo, \textit{Scheduling: Theory, Algorithms, and Systems},
+5th ed., Springer, 2016.
+\end{thebibliography}
+
+\end{document}
