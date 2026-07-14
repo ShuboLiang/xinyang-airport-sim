@@ -11,8 +11,31 @@ sys.path.insert(0, str(ROOT / "src"))
 from airport_sim import parse_scenario
 from airport_sim.geo import distance_m, nearest_long_edge_projection
 
-# 动画起飞方向统一开关: +1 全部向跑道东北端起飞, -1 全部向西南端起飞
-UNIFIED_TAKEOFF_DIR = 1
+def _takeoff_direction_sign(scenario, config_path=None):
+    """根据配置中的风向和跑道长轴,计算统一起飞方向符号。
+
+    direction_from_deg 表示风吹来的方向(0=北,90=东)。
+    飞机逆风起飞,因此起飞方向与风向相同。
+    若风向与跑道长轴正方向夹角小于90°,返回 +1,否则返回 -1。
+    """
+    if config_path is None:
+        config_path = ROOT / "config" / "sim_config.json"
+    if not config_path.exists():
+        return 1
+    cfg = json.loads(config_path.read_text(encoding="utf-8"))
+    wind = cfg.get("wind", {})
+    from_deg = wind.get("direction_from_deg")
+    if from_deg is None:
+        return 1
+
+    from airport_sim.geo import polygon_main_axes
+    long_v, _, _, _ = polygon_main_axes(scenario.runways[0].polygon_xy)
+    rad = math.radians(float(from_deg))
+    # 风向:风吹来的方向,转换为向量(东,北)
+    wind_x = math.sin(rad)
+    wind_y = math.cos(rad)
+    dot = wind_x * long_v[0] + wind_y * long_v[1]
+    return 1 if dot >= 0 else -1
 
 
 def time_to_sec(t: str, base="2026-06-27 15:00:00") -> float:
@@ -223,7 +246,7 @@ def _lane_takeoff_path(start_xy, runway_id, runway_centers, runway_poly,
     return path
 
 
-def build_plane_tracks(scenario, module_a, schedule):
+def build_plane_tracks(scenario, module_a, schedule, direction_sign=1):
     """为每架飞机构建沿实际路线行进的轨迹点 (t, x, y, state)。"""
     ref_lat = scenario.ref_lat
     hangar_xy = scenario.hangars[0].position_latlon
@@ -379,7 +402,7 @@ def build_plane_tracks(scenario, module_a, schedule):
                     start_xy, runway_id, runway_centers,
                     scenario.runways[0].polygon_xy,
                     schedule.get("runway_lanes", []),
-                    direction_sign=UNIFIED_TAKEOFF_DIR
+                    direction_sign=direction_sign
                 )
                 pts = distribute_along_route(path, t0, t1)
                 for pt in pts:
@@ -724,8 +747,9 @@ drawScene();
 
 def main():
     scenario, module_a, schedule = load_data()
+    direction_sign = _takeoff_direction_sign(scenario)
     geo = build_airport_geo(scenario, schedule)
-    tracks = build_plane_tracks(scenario, module_a, schedule)
+    tracks = build_plane_tracks(scenario, module_a, schedule, direction_sign=direction_sign)
     duration = scenario.duration_sec
     output = ROOT / "output" / "flight_animation.html"
     generate_html(geo, tracks, duration, output)

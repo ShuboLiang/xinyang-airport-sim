@@ -26,12 +26,16 @@
     "min_lane_width": 12.0,
     "lane_width_multiplier": 1.5,
     "segment_safety_margin": 50.0,
-    "max_segments": 6,
-    "max_lanes": 8
+    "max_segments": 6, //TODO
+    "max_lanes": 8 //TODO
   },
   "channel": {
     "capacity": 2,
     "traversal_extra_time": 10
+  },
+  "wind": {
+    "direction_from_deg": 45,
+    "comment": "风向:风吹来的方向(度数),0=北,90=东。飞机会逆风起飞。"
   },
   "module_a": {
     "allocation_strategy": "balanced",

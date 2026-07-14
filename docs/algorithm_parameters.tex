@@ -1,0 +1,295 @@
+\documentclass[UTF8]{ctexart}
+
+\usepackage[a4paper,margin=1.7cm]{geometry}
+\sloppy
+\usepackage{booktabs,longtable,hyperref,array,etoolbox,xurl}
+\usepackage{xcolor}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\AtBeginEnvironment{longtable}{\small}
+
+\newcommand{\pname}[1]{\texttt{\detokenize{#1}}}
+
+\title{机场飞机调度算法输入参数汇总}
+\author{项目：信阳机场调度仿真}
+\date{\today}
+
+\begin{document}
+\maketitle
+\pagestyle{plain}
+
+
+
+\section{全局仿真参数}
+
+\begin{longtable}{@{}L{4cm}L{6cm}L{6cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{默认值 / 当前值} \\
+\midrule
+\endhead
+\pname{start} & 仿真开始时刻 & \path{2026-06-27 15:00:00} \\
+\pname{end} & 仿真结束时刻 & \path{2026-06-27 16:00:00} \\
+\pname{duration_sec} & 仿真总时长 & \path{3600} \\
+\bottomrule
+\end{longtable}
+
+\section{飞机机型参数}
+
+\begin{longtable}{@{}L{4cm}L{6cm}L{6cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{默认值 / 当前值} \\
+\midrule
+\endhead
+\pname{name} & 机型名称 & CUAV: CUAV \\
+\pname{description} & 机型描述 & CUAV: 小型察打一体无人机 \\
+\pname{length} & 机身长度 & CUAV: 5.0 米 \\
+\pname{width} & 机身宽度 & CUAV: 3.0 米 \\
+\pname{service_time} & 停机坪保障时间 & CUAV: 2400 秒 \\
+\pname{takeoff_interval} & 同一条虚拟跑道两次起飞的最小间隔 & CUAV: 60 秒 \\
+\pname{runway_occupancy} & 起飞占用跑道时长 & CUAV: 30 秒 \\
+\pname{taxi_speed} & 飞机自行滑行速度 & CUAV: 6.0 米/秒 \\
+\pname{takeoff_roll_distance} & 起飞滑跑距离 & CUAV: 150.0 米 \\
+\bottomrule
+\end{longtable}
+
+\section{牵引车参数}
+
+\begin{longtable}{@{}L{5cm}L{7cm}L{3.5cm}L{1cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{默认值 / 当前值} & \textbf{单位} \\
+\midrule
+\endhead
+\pname{count} & 牵引车数量 & \path{3} & 辆 \\
+\pname{capacity} & 每辆牵引车单次可拖飞机数量 & \path{8} & 架 \\
+\pname{speed_mps} & 牵引车行驶速度 & \path{8.0} & 米/秒 \\
+\pname{safety_distance_m} & 同路线牵引车安全间距 & \path{200} & 米 \\
+\bottomrule
+\end{longtable}
+
+\section{停机坪参数}
+
+\begin{longtable}{@{}L{5cm}L{7cm}L{3.5cm}L{1cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{默认值 / 当前值} & \textbf{单位} \\
+\midrule
+\endhead
+\pname{spacing_ratio} & 相邻飞机间距相对飞机宽度的比例 & \path{0.5} & -- \\
+\pname{edge_margin} & 停机坪边缘安全余量 & \path{5.0} & 米 \\
+\pname{max_aircraft_per_apron} & 每停机坪最大飞机数（当前未启用） & \path{0} & 架 \\
+\pname{crew_count} & 停机坪默认保障班组数 & \path{4} & 组 \\
+\bottomrule
+\end{longtable}
+
+\section{保障人员参数}
+
+\begin{longtable}{@{}L{5cm}L{7cm}L{3.5cm}L{1cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{默认值 / 当前值} & \textbf{单位} \\
+\midrule
+\endhead
+\pname{total_crew} & 总保障人员数 & \path{50} & 人 \\
+\pname{crew_per_plane} & 每架飞机同时需要的保障人员 & \path{3} & 人/架 \\
+\pname{transfer_time} & 保障班组转移去下一架飞机的准备时间 & \path{300} & 秒 \\
+\pname{always_on} & 保障人员是否 24 小时无休 & \path{True} & bool \\
+\bottomrule
+\end{longtable}
+
+\section{跑道拆分参数}
+
+\begin{longtable}{@{}L{5cm}L{7cm}L{3.5cm}L{1cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{默认值 / 当前值} & \textbf{单位} \\
+\midrule
+\endhead
+\pname{min_lane_width} & 虚拟跑道最小宽度 & \path{12.0} & 米 \\
+\pname{lane_width_multiplier} & 跑道宽度系数，实际宽度不小于飞机宽度乘以此系数 & \path{1.5} & -- \\
+\pname{segment_safety_margin} & 跑道分段安全余量 & \path{50.0} & 米 \\
+
+\bottomrule
+\end{longtable}
+
+\section{通道参数}
+
+\begin{longtable}{@{}L{5cm}L{7cm}L{3.5cm}L{1cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{默认值 / 当前值} & \textbf{单位} \\
+\midrule
+\endhead
+\pname{capacity} & 同一条通道同时可容飞机数 & \path{2} & 架 \\
+\pname{traversal_extra_time} & 通道滑行额外时间（转弯、等待等） & \path{10} & 秒 \\
+\bottomrule
+\end{longtable}
+
+\section{风向参数}
+
+\begin{longtable}{@{}L{5cm}L{7cm}L{3.5cm}L{1cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{默认值 / 当前值} & \textbf{单位} \\
+\midrule
+\endhead
+\pname{direction_from_deg} & 风吹来的方向；0=北，90=东；飞机逆风起飞 & \path{45} & 度 \\
+\bottomrule
+\end{longtable}
+
+
+\section{RollingScheduler 参数}
+
+\begin{longtable}{@{}L{4cm}L{7cm}L{4cm}l@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{默认值 / 当前值} & \textbf{单位} \\
+\midrule
+\endhead
+\pname{window_size} & 每个滚动窗口的时长 & \path{300} & 秒 \\
+\bottomrule
+\end{longtable}
+
+\section{XML 场景输入参数}
+
+以下参数全部来自 \texttt{data/AirportSim2.xml}，是算法运行所需的场景输入数据。\par
+
+\subsection*{场景全局参数}
+\begin{longtable}{@{}L{4cm}L{5cm}L{7cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{取值 / 示例} \\
+\midrule
+\endhead
+\pname{ScnName} & 场景名称 & \path{Untitled} \\
+\pname{ScnStartTime} & 仿真开始时间 & \path{2026,6,27,15,0,0} \\
+\pname{ScnEndTime} & 仿真结束时间 & \path{2026,6,28,15,0,0} \\
+\bottomrule
+\end{longtable}
+
+\subsection*{机库 1参数}
+\begin{longtable}{@{}L{4cm}L{5cm}L{7cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{取值 / 示例} \\
+\midrule
+\endhead
+\pname{EntityName} & 机库名称 & 机库 1 \\
+\pname{Position} & 机库位置（纬度,经度,高度） & \path{25.613999045440,119.464985100882,11.517024993896} \\
+\pname{Capacity} & 机库容量 & \path{100} \\
+\pname{AircraftRecs} & 待起飞机型 & \path{CUAV} \\
+\pname{AircraftRecCount} & 待起飞飞机数量 & \path{120} \\
+\bottomrule
+\end{longtable}
+
+\subsection*{机库多边形顶点}
+\begin{longtable}{@{}L{3cm}L{4cm}L{9cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{取值（纬度,经度,高度,...）} \\
+\midrule
+\endhead
+\pname{CtrlObjName} & 控制对象名称 & 机库 \\
+\pname{PointCount} & 顶点数量 & 4 \\
+\pname{WayPoint}-1 & 第 1 个顶点 & \path{25.6138400909,119.464229661,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-2 & 第 2 个顶点 & \path{25.6148964682,119.465269496,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-3 & 第 3 个顶点 & \path{25.6143062391,119.465933364,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-4 & 第 4 个顶点 & \path{25.6132493579,119.464892126,0,0,0,0,0,0,0,0,0} \\
+\bottomrule
+\end{longtable}
+
+\subsection*{停机坪1多边形顶点}
+\begin{longtable}{@{}L{3cm}L{4cm}L{9cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{取值（纬度,经度,高度,...）} \\
+\midrule
+\endhead
+\pname{CtrlObjName} & 控制对象名称 & 停机坪1 \\
+\pname{PointCount} & 顶点数量 & 4 \\
+\pname{WayPoint}-1 & 第 1 个顶点 & \path{25.6153618886,119.467355083,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-2 & 第 2 个顶点 & \path{25.6184838787,119.470649959,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-3 & 第 3 个顶点 & \path{25.6177306475,119.471444703,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-4 & 第 4 个顶点 & \path{25.6146305349,119.468179859,0,0,0,0,0,0,0,0,0} \\
+\bottomrule
+\end{longtable}
+
+\subsection*{停机坪2多边形顶点}
+\begin{longtable}{@{}L{3cm}L{4cm}L{9cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{取值（纬度,经度,高度,...）} \\
+\midrule
+\endhead
+\pname{CtrlObjName} & 控制对象名称 & 停机坪2 \\
+\pname{PointCount} & 顶点数量 & 4 \\
+\pname{WayPoint}-1 & 第 1 个顶点 & \path{25.6190459545,119.471200968,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-2 & 第 2 个顶点 & \path{25.6215859073,119.4739346,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-3 & 第 3 个顶点 & \path{25.6208066816,119.474851848,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-4 & 第 4 个顶点 & \path{25.6182491077,119.472080022,0,0,0,0,0,0,0,0,0} \\
+\bottomrule
+\end{longtable}
+
+\subsection*{跑道多边形顶点}
+\begin{longtable}{@{}L{3cm}L{4cm}L{9cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{取值（纬度,经度,高度,...）} \\
+\midrule
+\endhead
+\pname{CtrlObjName} & 控制对象名称 & 跑道 \\
+\pname{PointCount} & 顶点数量 & 4 \\
+\pname{WayPoint}-1 & 第 1 个顶点 & \path{25.6123826804,119.467738299,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-2 & 第 2 个顶点 & \path{25.6187468582,119.474496792,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-3 & 第 3 个顶点 & \path{25.618272475,119.475055923,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-4 & 第 4 个顶点 & \path{25.6118675036,119.468331825,0,0,0,0,0,0,0,0,0} \\
+\bottomrule
+\end{longtable}
+
+\subsection*{路线 2路线顶点}
+\begin{longtable}{@{}L{3cm}L{4cm}L{9cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{取值（纬度,经度,高度,...）} \\
+\midrule
+\endhead
+\pname{CtrlObjName} & 控制对象名称 & 路线 2 \\
+\pname{PointCount} & 路径点数量 & 3 \\
+\pname{WayPoint}-1 & 第 1 个路径点 & \path{25.6137919026,119.465404464,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-2 & 第 2 个路径点 & \path{25.6135385524,119.466111402,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-3 & 第 3 个路径点 & \path{25.615024619,119.467708954,0,0,0,0,0,0,0,0,0} \\
+\bottomrule
+\end{longtable}
+
+\subsection*{路线 3路线顶点}
+\begin{longtable}{@{}L{3cm}L{4cm}L{9cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{取值（纬度,经度,高度,...）} \\
+\midrule
+\endhead
+\pname{CtrlObjName} & 控制对象名称 & 路线 3 \\
+\pname{PointCount} & 路径点数量 & 4 \\
+\pname{WayPoint}-1 & 第 1 个路径点 & \path{25.6137464776,119.465422365,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-2 & 第 2 个路径点 & \path{25.6132843137,119.466370205,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-3 & 第 3 个路径点 & \path{25.6183000695,119.471953337,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-4 & 第 4 个路径点 & \path{25.618724845,119.471500685,0,0,0,0,0,0,0,0,0} \\
+\bottomrule
+\end{longtable}
+
+\subsection*{通道1路线顶点}
+\begin{longtable}{@{}L{3cm}L{4cm}L{9cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{取值（纬度,经度,高度,...）} \\
+\midrule
+\endhead
+\pname{CtrlObjName} & 控制对象名称 & 通道1 \\
+\pname{PointCount} & 路径点数量 & 3 \\
+\pname{WayPoint}-1 & 第 1 个路径点 & \path{25.6156596622,119.4707077,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-2 & 第 2 个路径点 & \path{25.6148371251,119.470709649,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-3 & 第 3 个路径点 & \path{25.614666259,119.470586612,0,0,0,0,0,0,0,0,0} \\
+\bottomrule
+\end{longtable}
+
+\subsection*{通道2路线顶点}
+\begin{longtable}{@{}L{3cm}L{4cm}L{9cm}@{}}
+\toprule
+\textbf{参数名} & \textbf{含义} & \textbf{取值（纬度,经度,高度,...）} \\
+\midrule
+\endhead
+\pname{CtrlObjName} & 控制对象名称 & 通道2 \\
+\pname{PointCount} & 路径点数量 & 3 \\
+\pname{WayPoint}-1 & 第 1 个路径点 & \path{25.6186765218,119.473912453,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-2 & 第 2 个路径点 & \path{25.6177980425,119.474042672,0,0,0,0,0,0,0,0,0} \\
+\pname{WayPoint}-3 & 第 3 个路径点 & \path{25.6176404849,119.473875403,0,0,0,0,0,0,0,0,0} \\
+\bottomrule
+\end{longtable}
+
+
+
+\end{document}
