@@ -254,6 +254,148 @@ class ModuleA:
 
         return placed
 
+    def dispatch_batch_event_driven(self, current_time):
+        """事件驱动专用:尝试出库下一批飞机,不立即调度保障人员。
+
+        与 run_batch 的区别:
+          - 不检查窗口上限,而是检查当前时间 current_time;
+          - 不调用 _schedule_service_crew_incremental;
+          - 返回 (摆放数量, 批次信息字典, 摆放的飞机列表)。
+
+        返回值中的批次信息包含:
+          - depart_time, arrive_time, return_time, tow_distance_m, travel_time 等
+          - planes: 本次实际摆放的飞机列表
+        """
+        self._create_planes()
+
+        batch_size = self.tow_cfg["capacity"]
+        safety_distance = self.tow_cfg.get("safety_distance_m", 200)
+        tow_speed = self.tow_cfg["speed_mps"]
+        safety_gap = safety_distance / tow_speed
+
+        pending = self._pending_planes()[:batch_size]
+        if not pending:
+            return 0, None, []
+
+        max_w = max(p.spec.width for p in pending)
+        sorted_aprons = self._sorted_aprons_for_alloc()
+        apron = None
+        for cand in sorted_aprons:
+            if self._count_available_slots(cand, max_w) > 0:
+                apron = cand
+                break
+        if apron is None:
+            return 0, None, []
+
+        route = self.apron_routes.get(apron.name)
+        if route:
+            route_name = route["name"]
+            route_xy = route["route_xy"]
+            route_end = route_xy[-1]
+            unload_point, edge_dist = nearest_edge_point(route_end, apron.polygon_xy)
+            tow_dist = path_length_m(route_xy[:-1]) + distance_m(route_xy[-2], unload_point)
+        else:
+            unload_point, _ = nearest_edge_point(self._hangar_xy, apron.polygon_xy)
+            tow_dist = distance_m(self._hangar_xy, unload_point)
+            route_name = "直线(无路线)"
+        travel_time = tow_dist / tow_speed
+
+        vehicle = min(self.vehicles, key=lambda v: v["next_available"])
+        r_out = self.route_outbound_free.get(route_name, 0.0)
+        r_ret = self.route_return_free.get(route_name, 0.0)
+
+        depart_time = max(vehicle["next_available"], r_out, current_time)
+
+        # 事件驱动模式下,触发本事件意味着资源应已可用。
+        # 若仍然不可用(时间精度/并发导致),直接跳过,由后续事件再触发。
+        if depart_time > current_time + 1e-6:
+            return 0, None, []
+
+        safety_wait = max(0.0, r_out - vehicle["next_available"])
+        vehicle_wait = max(0.0, vehicle["next_available"] - r_out)
+
+        arrive_time = depart_time + travel_time
+        return_depart_time = max(arrive_time, r_ret)
+        return_time = return_depart_time + travel_time
+
+        vehicle["next_available"] = return_time
+        self.route_outbound_free[route_name] = depart_time + safety_gap
+        self.route_return_free[route_name] = return_depart_time + safety_gap
+
+        available_slots = self._count_available_slots(apron, max_w)
+        actual_batch = pending[:available_slots]
+
+        placed, state = self.place_strategy.place(
+            apron, actual_batch,
+            self.apron_cfg["spacing_ratio"],
+            self.apron_cfg["edge_margin"],
+            start_u=self._get_start_u(apron.name),
+            slots=self.apron_slots[apron.name],
+            unload_point=unload_point,
+        )
+        self._set_apron_state(apron.name, state)
+
+        placed_planes = []
+        for p in actual_batch[:placed]:
+            p.tow_batch = self._batch_idx
+            p.apron_name = apron.name
+            p.state = "placed"
+            p.depart_time = depart_time
+            p.arrive_apron_time = arrive_time
+            p.unload_point = unload_point
+
+            taxi_dist = distance_m(unload_point, [p.slot_x, p.slot_y])
+            taxi_time = taxi_dist / p.spec.taxi_speed
+            p.apron_taxi_time = taxi_time
+            p.apron_taxi_dist = taxi_dist
+
+            p.arrive_slot_time = arrive_time + taxi_time
+            self.apron_usage[apron.name] += 1
+            placed_planes.append(p)
+
+        batch = {
+            "batch_id": self._batch_idx,
+            "apron": apron.name,
+            "route": route_name,
+            "vehicle_id": vehicle["id"],
+            "plane_count": placed,
+            "depart_time": depart_time,
+            "arrive_time": arrive_time,
+            "return_time": return_time,
+            "tow_distance_m": tow_dist,
+            "travel_time": travel_time,
+            "safety_wait": safety_wait,
+            "vehicle_wait": vehicle_wait,
+            "planes": placed_planes,
+        }
+        self.batches.append(batch)
+        self._batch_idx += 1
+
+        return placed, batch, placed_planes
+
+    def init_crew_slots(self):
+        """初始化保障班组槽位,供事件驱动模式使用。"""
+        if self._crew_slots is not None:
+            return self._crew_slots
+        total_crew = self.service_cfg.get("total_crew", 50)
+        crew_per_plane = self.service_cfg.get("crew_per_plane", 3)
+        max_concurrent = total_crew // crew_per_plane
+        self._crew_slots = [{"available_at": 0.0} for _ in range(max_concurrent)]
+        return self._crew_slots
+
+    def schedule_service_for_plane(self, plane, crew_slot, start_time):
+        """为单架飞机安排保障,并更新保障班组可用时间。
+
+        事件驱动模式下使用:飞机到达停机位或班组释放时调用。
+        """
+        transfer_time = self.service_cfg.get("transfer_time", 300)
+        plane.service_queue_wait = start_time - plane.arrive_slot_time
+        plane.service_start_time = start_time
+        plane.service_end_time = start_time + plane.spec.service_time
+        plane.ready_time = plane.service_end_time
+        crew_slot["available_at"] = plane.service_end_time + transfer_time
+        return plane.service_end_time
+
     def release_slot(self, apron_name, plane_id):
         """飞机起飞后释放其占用的停机坪槽位。"""
         state = self.apron_slots.get(apron_name)
