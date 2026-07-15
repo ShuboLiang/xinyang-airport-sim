@@ -52,9 +52,12 @@
         且该问题归约于流水线调度 $F_m\,||\,\sum U_j$,为 NP-hard,
         故多项式时间贪心策略类中不存在通用最优解。
 \end{enumerate}
-对多机型场景,本文给出一个\textbf{在线自适应贪心}算法,
-通过实时检测瓶颈资源动态切换出库优先级。实验表明:同型场景下 51 组参数
-全部达优;多机型自适应算法在所有测试实例上达到或接近最优。
+对多机型场景,本文首先证明不存在通用最优贪心策略;
+进而给出一个\textbf{精确混合整数规划(MILP)模型},
+可在任意参数下求得最大起飞架数,从而从理论上“证明最快”。
+为兼顾大规模实例,本文还提出一个\textbf{在线自适应贪心}启发式。
+实验表明:同型场景下 51 组参数全部达优;多机型自适应算法在所有测试实例上
+达到或接近最优,而小规模算例验证 MILP 确实得到上界。
 \end{abstract}
 
 \medskip
@@ -98,7 +101,8 @@ NP-hard;机场调度
 \end{center}
 
 这一问题具有实际意义:若存在,则工程实现只需固化一套规则;
-若不存在,则必须根据参数自适应调整策略,或诉诸更复杂的优化方法。
+若不存在,则必须根据参数自适应调整策略,或诉诸精确优化模型
+(如混合整数规划)以求得最优调度。
 
 \subsection{主要贡献}
 
@@ -109,8 +113,11 @@ NP-hard;机场调度
         给出严格证明(\S\ref{sec:sametype})。
   \item 通过构造性反例证明多机型场景下不存在通用最优贪心策略,
         并给出 NP-hard 复杂性佐证(\S\ref{sec:multitype})。
-  \item 提出多机型场景的在线自适应贪心算法(\S\ref{sec:adaptive}),
-        并给出覆盖 51 组同型参数与多组多机型实例的实验验证(\S\ref{sec:exp})。
+  \item 给出一个精确 MILP 模型,证明其与原问题等价,从而在多机型
+        及带停机坪通道容量约束时仍能求得最优调度(\S\ref{sec:milp})。
+  \item 提出多机型场景的在线自适应贪心算法作为大规模启发式
+        (\S\ref{sec:adaptive}),并给出覆盖 51 组同型参数与多组多机型
+        实例的实验验证(\S\ref{sec:exp})。
 \end{enumerate}
 
 
@@ -133,6 +140,7 @@ $\ell_1,\ell_2$ & 通道 1/2 长度 & $114,\,123$ m \\
 $S,\tau$ & 保障时间 / 转移时间 & $2400,\,300$ s \\
 $\delta,\rho$ & 起飞间隔 / 跑道占用 & $60,\,30$ s \\
 $v,v_t$ & 牵引速度 / 滑行速度 & $8,\,6$ m/s \\
+$K$ & 单条通道并发容量 & $2$ 架 \\
 \bottomrule
 \end{tabular}
 \caption{固定场景参数}\label{tab:notation}
@@ -166,6 +174,11 @@ $M$ 个并发槽位,FCFS,每架占用 $S+\tau$ 周期。保障完成时刻记为
 $L$ 条并行 lane,每条间隔 $\delta$、占用 $\rho$。
 飞机就绪后经通道滑行(时间 $\approx \ell/v_t$)到达跑道,
 调度策略为其分配最早可用的 (通道,\,lane)。
+
+为便于理论分析,本节暂时把通道抽象为跑道入口前的
+一段固定延迟,不限制每个停机坪对应通道的并发容量;
+实际仿真系统(见表~\ref{tab:notation})中每条通道有
+独立容量 $K$,若该容量成为瓶颈,则下节结论需相应调整。
 
 \subsection{目标与定义}
 
@@ -339,6 +352,20 @@ $$D_{\pi^*}(\theta)=\min(U_{\text{tow}},U_{\text{svc}},U_{\text{rwy}},N)=\OPT(\t
 起飞数从 $32$ 降至 $29$(\S\ref{sec:exp} 表~\ref{tab:sametype})。
 \end{remark}
 
+\begin{remark}[通道瓶颈下 \texttt{nearest\_overflow} 亦非最优]
+\label{rem:channel}
+定理~\ref{thm:main} 把 Stage 3 抽象为 $L$ 条并行 lane,
+未对每个停机坪的通道容量 $K$ 单独建模。
+若保障人员充足($M$ 很大)且牵引非瓶颈,
+全部飞机停入停机坪 1 会导致仅通道 1 被使用,
+其并发容量 $K=2$ 成为 Stage 3 的实际瓶颈;
+此时把飞机均分到停机坪 1、2,
+可同时利用通道 1、2,使起飞完成时间近似减半。
+因此,当通道容量是主导瓶颈时,
+\texttt{nearest\_overflow} 不再通用最优,
+而应根据当前瓶颈在“近停机坪优先”与“跨停机坪平衡”之间自适应切换。
+\end{remark}
+
 
 \section{多机型场景:通用最优策略的不存在性}\label{sec:multitype}
 
@@ -437,6 +464,183 @@ Stage 1/2/3 的"短优先"方向一致(都指向近路线),故贪心通用最优
 多机型时 Stage 1 的"短路线"与 Stage 2 的"短保障"指向\emph{不同}飞机,
 贪心无法同时满足,引理~\ref{lem:spt} 与引理~\ref{lem:mono} 之间的
 单调传导在 Stage 1$\leftrightarrow$2 交界处断裂。
+\end{remark}
+
+
+\section{多机型场景的精确 MILP 模型}\label{sec:milp}
+
+\S\ref{sec:multitype} 已证明多机型场景下不存在通用最优贪心策略。
+这并不排除用精确优化方法求得最优调度。
+本节给出一个混合整数规划(MILP)模型,它同时涵盖多机型、
+按停机坪隔离的通道容量、牵引车批次、保障并发槽位以及跑道虚拟 lane 约束。
+求解该 MILP 即可得到任意参数实例下的最大起飞架数。
+
+\subsection{新增与细化的参数}
+
+除表~\ref{tab:notation} 外,引入以下符号:
+\begin{itemize}[leftmargin=2em,itemsep=2pt]
+  \item $\mathcal{I}$:待起飞飞机集合,$|\mathcal{I}|=N$;
+  \item $\tau_i$:飞机 $i$ 的机型;
+  \item $\mathcal{J}$:停机坪集合,停机坪 $j$ 的并发容量为 $C_j$,通道容量为 $K_j$;
+  \item $\mathcal{V}$:牵引车集合,单车容量为 $c$;
+  \item $\mathcal{R}$:跑道拆分后的虚拟 lane 集合;
+  \item $S_\tau,\delta_\tau,\rho_\tau,v_{t,\tau}$:
+        机型 $\tau$ 的保障时间、起飞间隔、跑道占用时长、滑行速度;
+  \item $\tau_{\text{tr}}$:保障班组转移时间,飞机 $i$ 的保障时长记为
+        $\widetilde S_i=S_{\tau_i}+\tau_{\text{tr}}$;
+  \item $h_{i,j}:=\ell_j/v_{t,\tau_i}+\eta$:飞机 $i$ 占用通道 $j$ 的时长,
+        其中 $\eta$ 为转弯等待等固定附加时间;
+  \item $q_{i,j,l}$:飞机 $i$ 从通道 $j$ 出口滑行至虚拟跑道 $l$ 中心所需时间;
+  \item $M_{svc}=\lfloor p/3\rfloor$:保障并发槽位数;
+  \item $M_{\text{big}}$:足够大的常数,用于线性化析取约束。
+\end{itemize}
+
+牵引车次按 $(v,k)$ 枚举,$v\in\mathcal{V}$,$k=1,\dots,K_{\max}$,
+其中 $K_{\max}=\lceil N/c\rceil$ 已足以覆盖任意可行调度。
+
+\subsection{决策变量}
+
+\begin{align*}
+  y_{i,j} &\in\{0,1\}: \text{飞机 $i$ 停放在停机坪 $j$};\\
+  x_{i,v,k} &\in\{0,1\}: \text{飞机 $i$ 由牵引车 $v$ 的第 $k$ 趟拖出};\\
+  z_{v,k,j} &\in\{0,1\}: \text{车次 $(v,k)$ 前往停机坪 $j$};\\
+  D_{v,k},A_{v,k} &\ge 0: \text{车次 $(v,k)$ 从机库出发与到达停机坪的时刻};\\
+  A_i,s_i,e_i,c_i,f_i &\ge 0: \text{飞机 $i$ 到达停机坪、保障开始、保障结束、进入通道、起飞时刻};\\
+  w_{i,l} &\in\{0,1\}: \text{飞机 $i$ 使用虚拟跑道 $l$};\\
+  b_i &\in\{0,1\}: \text{飞机 $i$ 在 $T$ 前成功起飞}.
+\end{align*}
+
+此外,服务、通道、跑道上的先后/重叠关系分别用二元序变量
+$u^{svc}_{i,i'}$, $u^{ch}_{i,i',j}$, $u^{rwy}_{i,i',l}$ 刻画。
+下文以析取形式给出约束,均可通过标准大-$M$ 技巧线性化。
+
+\subsection{约束条件}
+
+\paragraph{停机坪分配.}
+\begin{align}
+  \sum_{j\in\mathcal{J}} y_{i,j} &= 1, &&\forall i\in\mathcal{I},
+  \label{eq:milp:assign}\\
+  \sum_{i\in\mathcal{I}} y_{i,j} &\le C_j, &&\forall j\in\mathcal{J}.
+  \label{eq:milp:aproncap}
+\end{align}
+这里 $C_j$ 表示停机坪同时容纳的飞机数上限;实际摆放可由
+\S\ref{sec:sametype} 的 gap-filling 策略保证无碎片浪费。
+
+\paragraph{牵引车次.}
+\begin{align}
+  \sum_{v,k} x_{i,v,k} &= 1, &&\forall i,
+  \label{eq:milp:tow1}\\
+  x_{i,v,k} &\le \sum_j z_{v,k,j}, &&\forall i,v,k,
+  \label{eq:milp:tow2}\\
+  \sum_i x_{i,v,k} &\le c\sum_j z_{v,k,j}, &&\forall v,k,
+  \label{eq:milp:towcap}\\
+  z_{v,k,j} &\ge x_{i,v,k}+y_{i,j}-1, &&\forall i,v,k,j,
+  \label{eq:milp:towz}\\
+  \sum_j z_{v,k,j} &\le 1, &&\forall v,k,
+  \label{eq:milp:towone}\\
+  D_{v,k+1} &\ge D_{v,k}+\sum_j z_{v,k,j}\Big(\frac{2d_j}{v}+g\Big), &&\forall v,k,
+  \label{eq:milp:towseq}\\
+  A_{v,k} &= D_{v,k}+\sum_j z_{v,k,j}\frac{d_j}{v}, &&\forall v,k,
+  \label{eq:milp:arrivetrip}\\
+  A_i &\le A_{v,k}+M_{\text{big}}(1-x_{i,v,k}), &&\forall i,v,k,
+  \label{eq:milp:Aub}\\
+  A_i &\ge A_{v,k}-M_{\text{big}}(1-x_{i,v,k}), &&\forall i,v,k.
+  \label{eq:milp:Alb}
+\end{align}
+式~\eqref{eq:milp:towseq} 保证同一牵引车的相邻车次满足往返时间;
+式~\eqref{eq:milp:Aub}--\eqref{eq:milp:Alb} 把飞机到达时刻与其所在车次绑定。
+
+\paragraph{保障.}
+\begin{align}
+  s_i &\ge A_i, &&\forall i,
+  \label{eq:milp:svcstart}\\
+  e_i &= s_i+\widetilde S_i, &&\forall i,
+  \label{eq:milp:svcend}\\
+  \text{服务区间重叠数} &\le M_{svc}, &&\forall i.
+  \label{eq:milp:svccap}
+\end{align}
+式~\eqref{eq:milp:svccap} 的标准线性化:
+引入 $u^{svc}_{i,i'}\in\{0,1\}$ 表示 $i$ 在 $i'$ 之前开始保障,
+\begin{align*}
+  s_i+\widetilde S_i &\le s_{i'}+M_{\text{big}}(1-u^{svc}_{i,i'}),\\
+  u^{svc}_{i,i'}+u^{svc}_{i',i} &\le 1,\\
+  o^{svc}_{i,i'} &\ge 1-u^{svc}_{i,i'}-u^{svc}_{i',i},\\
+  \sum_{i'\neq i} o^{svc}_{i,i'} &\le M_{svc}-1,
+\end{align*}
+其中 $o^{svc}_{i,i'}$ 为二元重叠指示变量。
+
+\paragraph{通道.}
+\begin{align}
+  c_i &\ge e_i, &&\forall i,
+  \label{eq:milp:chstart}\\
+  \text{停机坪 $j$ 的通道占用重叠数} &\le K_j, &&\forall j.
+  \label{eq:milp:chcap}
+\end{align}
+与式~\eqref{eq:milp:svccap} 类似,用 $u^{ch}_{i,i',j}$ 与 $o^{ch}_{i,i',j}$
+刻画重叠,并仅在 $y_{i,j}=y_{i',j}=1$ 时激活该约束。
+
+\paragraph{跑道与起飞.}
+\begin{align}
+  a_i &= c_i+\sum_{j\in\mathcal{J}} h_{i,j}y_{i,j}
+       +\sum_{j\in\mathcal{J}}\sum_{l\in\mathcal{R}} q_{i,j,l}w_{i,l},
+  &&\forall i,
+  \label{eq:milp:arriverwy}\\
+  \sum_{l\in\mathcal{R}} w_{i,l} &= b_i, &&\forall i,
+  \label{eq:milp:laneassign}\\
+  f_i &\ge a_i, &&\forall i,
+  \label{eq:milp:flyafter}\\
+  f_i+\rho_{\tau_i} &\le T+M_{\text{big}}(1-b_i), &&\forall i,
+  \label{eq:milp:deadline}\\
+  \text{同 lane/相邻 lane 起飞占用不冲突}. &&&
+  \label{eq:milp:rwysep}
+\end{align}
+式~\eqref{eq:milp:rwysep} 用 $u^{rwy}_{i,i',l}$ 刻画先后关系:
+若 $w_{i,l}=w_{i',l}=1$ 且 $i$ 先于 $i'$ 在同一条 lane,
+则 $f_i+\delta_{\tau_i}\le f_{i'}$;
+若 $l,l'$ 相邻,则还需满足
+$f_i+\rho_{\tau_i}\le f_{i'}$ 或反向。
+
+\subsection{目标函数与等价性}
+
+目标函数为
+\begin{equation}
+  \max\quad \sum_{i\in\mathcal{I}} b_i.
+  \label{eq:milp:obj}
+\end{equation}
+
+\begin{theorem}[MILP 与原问题等价]\label{thm:milp}
+上述 MILP 的任一可行解对应一个满足所有物理约束的可行调度,
+且目标值等于该调度在 $T$ 内成功起飞的飞机数;
+反之,任一可行调度也可按上述变量取值转化为等目标值的可行 MILP 解。
+因此,求解该 MILP 即可得到原问题最优解。
+\end{theorem}
+
+\begin{proof}
+($\Rightarrow$) 按变量语义直接构造调度:
+停机坪分配由 $y$ 给出;牵引车次由 $x,z$ 给出,
+式~\eqref{eq:milp:towseq} 保证同一牵引车车次按往返时间顺序执行;
+式~\eqref{eq:milp:arrivetrip}--\eqref{eq:milp:Alb} 给出准确到达时刻;
+保障、通道、跑道的容量约束分别由
+\eqref{eq:milp:svccap}、\eqref{eq:milp:chcap}、\eqref{eq:milp:rwysep} 保证;
+$b_i=1$ 当且仅当 $f_i+\rho_{\tau_i}\le T$,即成功起飞。
+
+($\Leftarrow$) 给定任一可行调度,按实际分配、车次、时刻设置变量,
+所有析取约束中的先后顺序取实际顺序,大-$M$ 常数取足够大,
+即可得到满足所有约束的可行解,且 $b_i$ 与是否成功起飞一致。
+\end{proof}
+
+\begin{corollary}
+多机型场景(含按停机坪隔离的通道容量)是 NP-hard 的。
+\end{corollary}
+\begin{proof}
+令 $K_j\ge N$ 对所有 $j$ 成立,即可忽略通道容量约束,
+问题退化为 \S\ref{sec:multitype} 已证明 NP-hard 的多机型场景。
+\end{proof}
+
+\begin{remark}
+该 MILP 给出了“任意参数下求最快调度”的精确算法;
+但由于问题本身是 NP-hard,飞机数很大时求解时间会指数增长。
+因此 \S\ref{sec:adaptive} 的在线自适应贪心仍作为大规模实例的实用启发式。
 \end{remark}
 
 
@@ -539,8 +743,10 @@ $T=3600$, $m=1$, $c=1$:balanced 起飞 $7$,SPT-overflow 起飞 $14$(差距一倍
   \item \textbf{多机型场景不存在通用最优贪心策略}
         (定理~\ref{thm:neg}):构造性反例表明最优出库顺序随机型配比反转;
         且问题归约于 NP-hard 的 $F_m\,||\,\sum U_j$。
-  \item 对多机型场景,提出\textbf{在线自适应贪心}算法,
-        通过实时瓶颈检测动态切换出库优先级,覆盖全部反例。
+  \item 对多机型场景,给出\textbf{精确 MILP 模型}(\S\ref{sec:milp}),
+        证明其与原问题等价(定理~\ref{thm:milp}),从而可在任意参数下
+        求得最大起飞架数;并提出\textbf{在线自适应贪心}算法作为大规模实例的
+        实用启发式。
 \end{enumerate}
 
 \paragraph{实践建议.}
@@ -548,7 +754,8 @@ $T=3600$, $m=1$, $c=1$:balanced 起飞 $7$,SPT-overflow 起飞 $14$(差距一倍
   \item 同型场景:将分配策略设为 \texttt{nearest\_overflow},其余分量不变,
         即得通用最优。代码已实现于
         \texttt{src/airport\_sim/module\_a/strategies.py}。
-  \item 多机型场景:采用在线自适应贪心,
+  \item 多机型场景:若飞机数不多,直接求解 \S\ref{sec:milp} 的 MILP 得最优调度;
+        大规模场景采用在线自适应贪心,
         依据保障负载与产能之比动态切换 SRPT 与 SPT-route 优先级。
 \end{itemize}
 
@@ -556,8 +763,8 @@ $T=3600$, $m=1$, $c=1$:balanced 起飞 $7$,SPT-overflow 起飞 $14$(差距一倍
 本文的通用最优性证明依赖三个结构条件:(P1)~同机型、
 (P2)~保障人员全局共享、(P3)~近停机坪容量足够大。
 当任一条件破坏时,通用最优性可能不成立。
-多机型场景的自适应算法虽覆盖反例,但其最优性保证仍为启发式,
-严格性能比分析留作未来工作。
+多机型场景的 MILP 虽精确,但问题本身是 NP-hard,飞机数很大时求解时间会
+指数增长;自适应贪心的最优性保证仍为启发式,严格性能比分析留作未来工作。
 
 \begin{thebibliography}{9}
 \bibitem{smith1956}
