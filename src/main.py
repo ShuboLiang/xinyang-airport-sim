@@ -19,8 +19,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from airport_sim import parse_scenario
+from airport_sim import ModuleOpt
 from airport_sim.module_a import ModuleA
 from airport_sim.module_b import ModuleB
+from airport_sim.event_scheduler import EventDrivenScheduler
 
 
 class RollingScheduler:
@@ -172,10 +174,12 @@ def main():
     parser.add_argument("--placement", default=None, choices=["single_row", "gap_filling"])
     parser.add_argument("--scheduling", default=None, choices=["earliest_ready_first", "priority_based"])
     parser.add_argument("--split", default=None, choices=["greedy_maximize", "conservative"])
-    parser.add_argument("--mode", default="rolling", choices=["rolling", "legacy"],
-                        help="调度模式:rolling=边摆边飞,legacy=一次性全局调度")
+    parser.add_argument("--mode", default="rolling", choices=["rolling", "legacy", "event_driven", "opt"],
+                        help="调度模式:rolling=滚动窗口,legacy=一次性全局调度,event_driven=事件驱动,opt=算法2(OR-Tools CP-SAT 精确求解)")
     parser.add_argument("--window_size", type=int, default=300,
                         help="滚动窗口大小(秒),仅 rolling 模式有效")
+    parser.add_argument("--opt_time_limit", type=float, default=None,
+                        help="算法2(opt)CP-SAT 求解时间上限(秒),覆盖配置文件")
     parser.add_argument("--output", default="output/schedules")
     args = parser.parse_args()
 
@@ -229,6 +233,24 @@ def main():
         result_a = module_a.run()
         module_b = ModuleB(scenario, specs, config, result_a)
         result_b = module_b.run()
+    elif args.mode == "event_driven":
+        scheduler = EventDrivenScheduler(scenario, specs, config)
+        result_a, result_b = scheduler.run()
+        module_a = scheduler.module_a
+        module_b = scheduler.module_b
+    elif args.mode == "opt":
+        if args.opt_time_limit is not None:
+            config.setdefault("module_opt", {})["time_limit_sec"] = args.opt_time_limit
+        opt = ModuleOpt(scenario, specs, config)
+        result_a, result_b = opt.run()
+        module_a = opt.module_a
+        module_b = opt.module_b
+        # 令 module_b.runway_lanes 与算法2结果一致,供打印逻辑使用
+        module_b.runway_lanes = opt.module_b.runway_lanes
+        info = opt.solve_info
+        print(f"\n  [算法2 / OR-Tools CP-SAT] 求解状态: {info.get('status')}, "
+              f"目标(起飞数)={info.get('objective')}"
+              + (f", 上界={info.get('best_bound'):.0f}" if info.get('best_bound') is not None else ""))
     else:
         scheduler = RollingScheduler(scenario, specs, config, window_size=args.window_size)
         result_a, result_b = scheduler.run()

@@ -44,5 +44,10 @@
   "module_b": {
     "scheduling_strategy": "earliest_ready_first",
     "runway_split_strategy": "greedy_maximize"
+  },
+  "module_opt": {
+    "time_limit_sec": 60,
+    "num_workers": 8,
+    "log_search": false
   }
 }
