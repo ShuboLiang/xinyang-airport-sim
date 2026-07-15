@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """根据调度结果生成飞机调度过程 HTML 交互动画。"""
-import json
 import math
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,10 +19,10 @@ def _takeoff_direction_sign(scenario, config_path=None):
     若风向与跑道长轴正方向夹角小于90°,返回 +1,否则返回 -1。
     """
     if config_path is None:
-        config_path = ROOT / "config" / "sim_config.json"
+        config_path = ROOT / "config" / "sim_config.toml"
     if not config_path.exists():
         return 1
-    cfg = json.loads(config_path.read_text(encoding="utf-8"))
+    cfg = tomllib.loads(config_path.read_text(encoding="utf-8"))
     wind = cfg.get("wind", {})
     from_deg = wind.get("direction_from_deg")
     if from_deg is None:
@@ -273,8 +273,8 @@ def build_plane_tracks(scenario, module_a, schedule, direction_sign=1):
     apron_polygons = {a.name: a.polygon_xy for a in scenario.aprons}
 
     # 加载机型尺寸,用于在停机位画出带长宽的飞机
-    aircraft_specs = json.loads(
-        (ROOT / "config" / "aircraft_specs.json").read_text(encoding="utf-8")
+    aircraft_specs = tomllib.loads(
+        (ROOT / "config" / "aircraft_specs.toml").read_text(encoding="utf-8")
     )
 
     # 匹配牵引路线:起点离机库近,终点离停机坪近

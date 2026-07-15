@@ -12,6 +12,7 @@
 import argparse
 import json
 import sys
+import tomllib
 from pathlib import Path
 from datetime import datetime, timedelta
 
@@ -128,12 +129,12 @@ class RollingScheduler:
         }
 
 
-def load_json(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+def load_toml(path):
+    return tomllib.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def load_aircraft_specs(path):
-    raw = load_json(path)
+    raw = load_toml(path)
     from airport_sim.models import AircraftSpec
     specs = {}
     for name, d in raw.items():
@@ -168,8 +169,8 @@ def lpad(s, width):
 def main():
     parser = argparse.ArgumentParser(description="机场飞机调度系统")
     parser.add_argument("--xml", default="data/AirportSim2.xml")
-    parser.add_argument("--specs", default="config/aircraft_specs.json")
-    parser.add_argument("--config", default="config/sim_config.json")
+    parser.add_argument("--specs", default="config/aircraft_specs.toml")
+    parser.add_argument("--config", default="config/sim_config.toml")
     parser.add_argument("--allocation", default=None, choices=["balanced"])
     parser.add_argument("--placement", default=None, choices=["single_row", "gap_filling"])
     parser.add_argument("--scheduling", default=None, choices=["earliest_ready_first", "priority_based"])
@@ -185,7 +186,7 @@ def main():
 
     xml_path = ROOT / args.xml
     specs = load_aircraft_specs(ROOT / args.specs)
-    config = load_json(ROOT / args.config)
+    config = load_toml(ROOT / args.config)
 
     if args.allocation:
         config["module_a"]["allocation_strategy"] = args.allocation

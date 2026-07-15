@@ -8,7 +8,8 @@
      摆放策略、滚动窗口),统计起飞数。
   4. 比较实际起飞数与上界,判断算法是否总能达到最优。
 """
-import json, sys, copy, time
+import sys, copy, time
+import tomllib
 from pathlib import Path
 from itertools import product
 
@@ -20,13 +21,13 @@ from airport_sim.module_a import ModuleA
 from airport_sim.module_b import ModuleB
 from airport_sim.models import AircraftSpec
 
-SPEC_PATH = ROOT / "config" / "aircraft_specs.json"
-CFG_PATH = ROOT / "config" / "sim_config.json"
+SPEC_PATH = ROOT / "config" / "aircraft_specs.toml"
+CFG_PATH = ROOT / "config" / "sim_config.toml"
 XML_PATH = ROOT / "data" / "AirportSim2.xml"
 
 
 def load_specs():
-    raw = json.loads(SPEC_PATH.read_text(encoding="utf-8"))
+    raw = tomllib.loads(SPEC_PATH.read_text(encoding="utf-8"))
     return {
         name: AircraftSpec(
             name=d["name"], length=d["length"], width=d["width"],
@@ -42,7 +43,7 @@ def load_specs():
 
 
 def load_cfg():
-    return json.loads(CFG_PATH.read_text(encoding="utf-8"))
+    return tomllib.loads(CFG_PATH.read_text(encoding="utf-8"))
 
 
 def run_once(cfg, window_size=300, duration_override=None):

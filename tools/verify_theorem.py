@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """验证定理:SPT-overflow + gap_filling + greedy_maximize + ERF 在所有参数下达优。"""
-import json, sys, copy, time
+import sys, copy, time
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -12,19 +13,19 @@ from airport_sim.module_b import ModuleB
 from airport_sim.models import AircraftSpec
 
 XML = ROOT / "data" / "AirportSim2.xml"
-SPECS = ROOT / "config" / "aircraft_specs.json"
-CFG = ROOT / "config" / "sim_config.json"
+SPECS = ROOT / "config" / "aircraft_specs.toml"
+CFG = ROOT / "config" / "sim_config.toml"
 
 
 def load():
-    raw = json.loads(SPECS.read_text(encoding="utf-8"))
+    raw = tomllib.loads(SPECS.read_text(encoding="utf-8"))
     specs = {n: AircraftSpec(
         name=d["name"], length=d["length"], width=d["width"],
         service_time=d["service_time"], takeoff_interval=d["takeoff_interval"],
         runway_occupancy=d["runway_occupancy"], taxi_speed=d["taxi_speed"],
         takeoff_roll_distance=d["takeoff_roll_distance"],
     ) for n, d in raw.items()}
-    cfg = json.loads(CFG.read_text(encoding="utf-8"))
+    cfg = tomllib.loads(CFG.read_text(encoding="utf-8"))
     return specs, cfg
 
 

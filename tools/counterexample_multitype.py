@@ -6,7 +6,8 @@
   顺序2: 小机库先出(SMALL 先)
 若起飞数不同 => 算法对机型顺序敏感 => 无固定通用最优。
 """
-import json, sys, copy
+import sys, copy
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -88,7 +89,7 @@ def run(sc, specs, cfg, window=300):
 
 def main():
     specs = make_specs()
-    base_cfg = json.loads((ROOT / "config" / "sim_config.json").read_text("utf-8"))
+    base_cfg = tomllib.loads((ROOT / "config" / "sim_config.toml").read_text("utf-8"))
 
     print("=" * 78)
     print("  不同机型反例实验")

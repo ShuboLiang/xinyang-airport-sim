@@ -3,15 +3,15 @@ sys.path.insert(0, 'src')
 from airport_sim import parse_scenario
 from airport_sim.geo import distance_m
 from airport_sim.module_b import ModuleB
-import json as _json
+import tomllib
 from airport_sim.models import AircraftSpec
 from airport_sim.module_a import ModuleA
 
 scn = parse_scenario('data/AirportSim2.xml')
 
-raw = _json.load(open('config/aircraft_specs.json', encoding='utf-8'))
+raw = tomllib.load(open('config/aircraft_specs.toml', encoding='utf-8'))
 specs = {name: AircraftSpec(**{**d, 'description': d.get('description', '')}) for name, d in raw.items()}
-config = _json.load(open('config/sim_config.json', encoding='utf-8'))
+config = tomllib.load(open('config/sim_config.toml', encoding='utf-8'))
 
 module_a = ModuleA(scn, specs, config)
 result_a = module_a.run()
