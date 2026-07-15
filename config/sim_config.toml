@@ -62,11 +62,6 @@ edge_margin = 5.0
 # 共同决定最大可停放数量。设置为正整数可作为硬约束。
 max_aircraft_per_apron = 0
 
-# 每个停机坪常备的勤务人员数。
-# 影响 service.total_crew 的分配与飞机保障的开始时间。
-# 若 crew_count × 停机坪数 < service.total_crew,剩余人员可在不同机位间流动。
-crew_count = 4
-
 
 [service]
 # 地勤人员总数。
