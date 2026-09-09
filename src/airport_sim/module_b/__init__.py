@@ -55,9 +55,9 @@ class ModuleB:
         # 调整最小跑道宽度：按最宽机型宽度 × 宽度系数预留
         # 具体 split 策略内部还会取 max(配置值, spec.width × multiplier)
         split_config = copy.deepcopy(self.config)
-        multiplier = split_config["runway_split"].get("lane_width_multiplier", 1.5)
-        split_config["runway_split"]["min_lane_width"] = max(
-            split_config["runway_split"]["min_lane_width"],
+        multiplier = split_config["runway"].get("lane_width_multiplier", 1.5)
+        split_config["runway"]["min_lane_width"] = max(
+            split_config["runway"]["min_lane_width"],
             max_width * multiplier,
         )
 
@@ -81,7 +81,7 @@ class ModuleB:
             )
             if near_apron and near_runway:
                 segment_centers.append(ch_end)
-        split_config["runway_split"]["segment_centers_xy"] = segment_centers
+        split_config["runway"]["segment_centers_xy"] = segment_centers
 
         all_lanes = []
         for rw in self.scenario.runways:
@@ -125,7 +125,7 @@ class ModuleB:
                     "length": ch.length_m,
                     "entry_xy": ch_start,
                     "exit_xy": ch_end,
-                    "capacity": self.config["channel"]["capacity"],
+                    "capacity": self.config["taxiway"]["capacity"],
                 })
 
         self.channels_map = apron_channels

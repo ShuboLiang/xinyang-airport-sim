@@ -291,10 +291,10 @@ class ModuleOpt:
         cfg = self.config
         T = _round(self.scenario.duration_sec)
 
-        tow_cfg = cfg["tow_vehicle"]
+        tow_cfg = cfg["tractor"]
         apron_cfg = cfg["apron"]
-        svc_cfg = cfg.get("service", {})
-        ch_cfg = cfg["channel"]
+        svc_cfg = cfg.get("crew", {})
+        ch_cfg = cfg["taxiway"]
 
         tow_speed = tow_cfg["speed_mps"]
         safety_gap = tow_cfg.get("safety_distance_m", 0) / tow_speed
@@ -520,7 +520,7 @@ class ModuleOpt:
                     "depart_time": depart_time,
                     "arrive_time": arrive_time,
                     "return_time": return_time,
-                    "tow_distance_m": t_one[j] * self.config["tow_vehicle"]["speed_mps"],
+                    "tow_distance_m": t_one[j] * self.config["tractor"]["speed_mps"],
                     "travel_time": t_one[j],
                     "safety_wait": 0.0,
                     "vehicle_wait": 0.0,

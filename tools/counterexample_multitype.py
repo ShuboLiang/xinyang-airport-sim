@@ -140,16 +140,16 @@ def main():
         sc1.duration_sec = float(T)
         cfg1 = copy.deepcopy(base_cfg)
         cfg1["module_a"]["allocation_strategy"] = "nearest_overflow"
-        cfg1["service"]["total_crew"] = 3  # M=1
-        cfg1["tow_vehicle"]["capacity"] = 2  # 同批出
+        cfg1["crew"]["total_crew"] = 3  # M=1
+        cfg1["tractor"]["capacity"] = 2  # 同批出
         d1, ma1 = run(sc1, specs, cfg1, window=60)
 
         sc2 = make_scenario(big, small, big_first=False)
         sc2.duration_sec = float(T)
         cfg2 = copy.deepcopy(base_cfg)
         cfg2["module_a"]["allocation_strategy"] = "nearest_overflow"
-        cfg2["service"]["total_crew"] = 3
-        cfg2["tow_vehicle"]["capacity"] = 2
+        cfg2["crew"]["total_crew"] = 3
+        cfg2["tractor"]["capacity"] = 2
         d2, ma2 = run(sc2, specs, cfg2, window=60)
 
         diff = d2 - d1

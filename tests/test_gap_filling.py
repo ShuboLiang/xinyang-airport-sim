@@ -128,11 +128,11 @@ def test_release_slot_interface():
     config = {
         "module_a": {"allocation_strategy": "balanced", "placement_strategy": "gap_filling"},
         "module_b": {"scheduling_strategy": "earliest_ready_first", "runway_split_strategy": "greedy_maximize"},
-        "tow_vehicle": {"count": 1, "capacity": 8, "speed_mps": 8.0, "safety_distance_m": 200},
+        "tractor": {"count": 1, "capacity": 8, "speed_mps": 8.0, "safety_distance_m": 200},
         "apron": {"spacing_ratio": 0.5, "edge_margin": 5.0},
-        "service": {"total_crew": 50, "crew_per_plane": 3, "transfer_time": 300, "always_on": True},
-        "runway_split": {"min_lane_width": 12.0, "segment_safety_margin": 50.0, "max_segments": 6, "max_lanes": 8},
-        "channel": {"capacity": 2, "traversal_extra_time": 10},
+        "crew": {"total_crew": 50, "crew_per_plane": 3, "transfer_time": 300, "always_on": True},
+        "runway": {"min_lane_width": 12.0, "segment_safety_margin": 50.0, "max_segments": 6, "max_lanes": 8},
+        "taxiway": {"capacity": 2, "traversal_extra_time": 10},
     }
 
     module_a = ModuleA(scenario, specs, config)

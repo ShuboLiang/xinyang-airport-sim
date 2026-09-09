@@ -96,8 +96,8 @@ def bottleneck_ub(cfg, scenario, specs):
     total_planes = sum(h.aircraft_count for h in scenario.hangars)
 
     spec = next(iter(specs.values()))
-    tow = cfg["tow_vehicle"]
-    svc = cfg["service"]
+    tow = cfg["tractor"]
+    svc = cfg["crew"]
     from airport_sim.geo import path_length_m, distance_m, polygon_main_axes
 
     # --- 流水线时间轴 ---
@@ -115,7 +115,7 @@ def bottleneck_ub(cfg, scenario, specs):
     channel_lens = [path_length_m(ch.route_xy) for ch in scenario.channels
                     if len(ch.route_xy) >= 2]
     avg_channel = sum(channel_lens) / len(channel_lens) if channel_lens else 120.0
-    post_taxi = avg_channel / spec.taxi_speed + cfg["channel"]["traversal_extra_time"]
+    post_taxi = avg_channel / spec.taxi_speed + cfg["taxiway"]["traversal_extra_time"]
     t_avail_end = duration - spec.runway_occupancy - post_taxi  # 末架可起飞的就绪时刻上限
 
     # --- 瓶颈A: 保障(离散轮次) ---
@@ -140,7 +140,7 @@ def bottleneck_ub(cfg, scenario, specs):
         tow_ub = min(total_planes, rounds_per_vehicle * tow["capacity"] * tow["count"])
 
     # --- 瓶颈C: 跑道吞吐(离散) ---
-    cfg_split = cfg["runway_split"]
+    cfg_split = cfg["runway"]
     min_w = max(cfg_split["min_lane_width"], spec.width * cfg_split.get("lane_width_multiplier", 1.5))
     seg_len = spec.takeoff_roll_distance + cfg_split["segment_safety_margin"]
     total_lanes = 0
@@ -221,9 +221,9 @@ def main():
     rows = []
     for tow_n, tow_c, crew, split, sched, place, win in sweeps:
         cfg = copy.deepcopy(base_cfg)
-        cfg["tow_vehicle"]["count"] = tow_n
-        cfg["tow_vehicle"]["capacity"] = tow_c
-        cfg["service"]["total_crew"] = crew
+        cfg["tractor"]["count"] = tow_n
+        cfg["tractor"]["capacity"] = tow_c
+        cfg["crew"]["total_crew"] = crew
         cfg["module_b"]["runway_split_strategy"] = split
         cfg["module_b"]["scheduling_strategy"] = sched
         cfg["module_a"]["placement_strategy"] = place
@@ -276,9 +276,9 @@ def main():
     stress_rows = []
     for label, chg in stress:
         cfg = copy.deepcopy(base_cfg)
-        if "count" in chg["tow"]: cfg["tow_vehicle"]["count"] = chg["tow"]["count"]
-        if "capacity" in chg["tow"]: cfg["tow_vehicle"]["capacity"] = chg["tow"]["capacity"]
-        if "total_crew" in chg["svc"]: cfg["service"]["total_crew"] = chg["svc"]["total_crew"]
+        if "count" in chg["tow"]: cfg["tractor"]["count"] = chg["tow"]["count"]
+        if "capacity" in chg["tow"]: cfg["tractor"]["capacity"] = chg["tow"]["capacity"]
+        if "total_crew" in chg["svc"]: cfg["crew"]["total_crew"] = chg["svc"]["total_crew"]
         if chg.get("split"): cfg["module_b"]["runway_split_strategy"] = chg["split"]
         r = run_once(cfg, window_size=min(300, T), duration_override=T)
         sc = parse_scenario(XML_PATH); sc.duration_sec = float(T)

@@ -72,11 +72,11 @@ def get_config():
     return {
         "module_a": {"allocation_strategy": "balanced", "placement_strategy": "gap_filling"},
         "module_b": {"scheduling_strategy": "earliest_ready_first", "runway_split_strategy": "conservative"},
-        "tow_vehicle": {"count": 1, "capacity": 2, "speed_mps": 10.0, "safety_distance_m": 10},
+        "tractor": {"count": 1, "capacity": 2, "speed_mps": 10.0, "safety_distance_m": 10},
         "apron": {"spacing_ratio": 0.5, "edge_margin": 2.0},
-        "service": {"total_crew": 50, "crew_per_plane": 1, "transfer_time": 0, "always_on": True},
-        "runway_split": {"min_lane_width": 12.0, "segment_safety_margin": 10.0, "max_segments": 0, "max_lanes": 0},
-        "channel": {"capacity": 2, "traversal_extra_time": 0},
+        "crew": {"total_crew": 50, "crew_per_plane": 1, "transfer_time": 0, "always_on": True},
+        "runway": {"min_lane_width": 12.0, "segment_safety_margin": 10.0, "max_segments": 0, "max_lanes": 0},
+        "taxiway": {"capacity": 2, "traversal_extra_time": 0},
     }
 
 

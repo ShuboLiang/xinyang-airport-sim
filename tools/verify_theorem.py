@@ -59,7 +59,7 @@ def bottleneck_ub(cfg, T):
     specs, _ = load()
     spec = next(iter(specs.values()))
     from airport_sim.geo import path_length_m, polygon_main_axes
-    tow = cfg["tow_vehicle"]; svc = cfg["service"]
+    tow = cfg["tractor"]; svc = cfg["crew"]
     # 路线长度
     route_lens = [path_length_m(ch.route_xy) for ch in sc.channels if len(ch.route_xy) >= 2]
     min_route = min(l for l in route_lens if l < 500)  # 近路线
@@ -67,10 +67,10 @@ def bottleneck_ub(cfg, T):
     t_first_ready = tow_travel + spec.service_time
     chan_lens = [l for l in route_lens if l < 200]
     avg_chan = sum(chan_lens)/len(chan_lens) if chan_lens else 120
-    post = avg_chan/spec.spec.taxi_speed + cfg["channel"]["traversal_extra_time"] if hasattr(spec, 'spec') else 120/6 + 10
-    post = avg_chan/spec["taxi_speed"] + cfg["channel"]["traversal_extra_time"] if isinstance(spec, dict) else 120/6+10
+    post = avg_chan/spec.spec.taxi_speed + cfg["taxiway"]["traversal_extra_time"] if hasattr(spec, 'spec') else 120/6 + 10
+    post = avg_chan/spec["taxi_speed"] + cfg["taxiway"]["traversal_extra_time"] if isinstance(spec, dict) else 120/6+10
     # 用 specs 里的 taxi_speed
-    post = 120/specs["CUAV"].taxi_speed + cfg["channel"]["traversal_extra_time"]
+    post = 120/specs["CUAV"].taxi_speed + cfg["taxiway"]["traversal_extra_time"]
     t_end = T - spec.runway_occupancy - post
     # 保障上界
     M = svc["total_crew"] // svc["crew_per_plane"]
@@ -82,7 +82,7 @@ def bottleneck_ub(cfg, T):
     rounds = 1 + int(max(0, T - tow_travel) // cycle) if T >= tow_travel else 0
     tow_ub = min(120, rounds * tow["capacity"] * tow["count"])
     # 跑道上界
-    cs_cfg = cfg["runway_split"]
+    cs_cfg = cfg["runway"]
     min_w = max(cs_cfg["min_lane_width"], spec.width * cs_cfg.get("lane_width_multiplier", 1.5))
     seg_len = spec.takeoff_roll_distance + cs_cfg["segment_safety_margin"]
     total_lanes = 0
@@ -140,9 +140,9 @@ def main():
     for label, chg in stress:
         for alloc in ["balanced", "nearest_overflow"]:
             cfg = copy.deepcopy(base_cfg)
-            if "count" in chg.get("tow",{}): cfg["tow_vehicle"]["count"] = chg["tow"]["count"]
-            if "capacity" in chg.get("tow",{}): cfg["tow_vehicle"]["capacity"] = chg["tow"]["capacity"]
-            if "total_crew" in chg.get("svc",{}): cfg["service"]["total_crew"] = chg["svc"]["total_crew"]
+            if "count" in chg.get("tow",{}): cfg["tractor"]["count"] = chg["tow"]["count"]
+            if "capacity" in chg.get("tow",{}): cfg["tractor"]["capacity"] = chg["tow"]["capacity"]
+            if "total_crew" in chg.get("svc",{}): cfg["crew"]["total_crew"] = chg["svc"]["total_crew"]
             if chg.get("split"): cfg["module_b"]["runway_split_strategy"] = chg["split"]
             cfg["module_a"]["allocation_strategy"] = alloc
             d = run(cfg, T=T, window=300)

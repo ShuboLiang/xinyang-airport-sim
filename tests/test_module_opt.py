@@ -100,14 +100,14 @@ def get_config(crew_per_plane=1, total_crew=50, transfer_time=0,
         "module_a": {"allocation_strategy": "balanced", "placement_strategy": "gap_filling"},
         "module_b": {"scheduling_strategy": "earliest_ready_first",
                      "runway_split_strategy": "conservative"},
-        "tow_vehicle": {"count": tow_count, "capacity": tow_capacity,
-                        "speed_mps": tow_speed, "safety_distance_m": 10},
+        "tractor": {"count": tow_count, "capacity": tow_capacity,
+                    "speed_mps": tow_speed, "safety_distance_m": 10},
         "apron": {"spacing_ratio": 0.5, "edge_margin": 2.0},
-        "service": {"total_crew": total_crew, "crew_per_plane": crew_per_plane,
-                    "transfer_time": transfer_time, "always_on": True},
-        "runway_split": {"min_lane_width": 12.0, "segment_safety_margin": 10.0,
-                         "max_segments": 0, "max_lanes": 0},
-        "channel": {"capacity": 2, "traversal_extra_time": 0},
+        "crew": {"total_crew": total_crew, "crew_per_plane": crew_per_plane,
+                 "transfer_time": transfer_time, "always_on": True},
+        "runway": {"min_lane_width": 12.0, "segment_safety_margin": 10.0,
+                   "max_segments": 0, "max_lanes": 0},
+        "taxiway": {"capacity": 2, "traversal_extra_time": 0},
         "module_opt": {"time_limit_sec": time_limit, "num_workers": num_workers,
                        "log_search": False},
     }
@@ -234,7 +234,7 @@ def test_opt_solution_feasibility():
                 f"lane {lane_id} 上起飞间隔违反: {b-a} < {p.spec.takeoff_interval}"
 
     # 3) 保障并发数 ≤ M_svc = total_crew // crew_per_plane = 2
-    M_svc = cfg["service"]["total_crew"] // cfg["service"]["crew_per_plane"]
+    M_svc = cfg["crew"]["total_crew"] // cfg["crew"]["crew_per_plane"]
     intervals = [(p.service_start_time, p.service_end_time) for p in departed]
     # 按起点扫描最大重叠
     events = []

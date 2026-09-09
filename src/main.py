@@ -262,7 +262,7 @@ def main():
     for apron_name, route in module_a.apron_routes.items():
         print(f"    {apron_name} ← {route['name']} (路径长度 {route['length']:.0f}m)")
 
-    tow_cfg = config["tow_vehicle"]
+    tow_cfg = config["tractor"]
     safety_gap = tow_cfg.get("safety_distance_m", 0) / tow_cfg["speed_mps"]
     print(f"  牵引车: {tow_cfg.get('count',1)} 辆, 每辆载 {tow_cfg['capacity']} 架, "
           f"速度 {tow_cfg['speed_mps']} m/s, 同路线安全间隔 {safety_gap:.0f}s "
@@ -281,7 +281,7 @@ def main():
               f"返回{fmt_time(b['return_time'])} ({b['tow_distance_m']:.0f}m, "
               f"单程{b['travel_time']:.0f}s){wait_tag}")
 
-    svc_cfg = config.get("service", {})
+    svc_cfg = config.get("crew", {})
     total_crew = svc_cfg.get("total_crew", 50)
     crew_per = svc_cfg.get("crew_per_plane", 3)
     transfer = svc_cfg.get("transfer_time", 300)

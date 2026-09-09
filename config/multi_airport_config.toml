@@ -1,0 +1,40 @@
+# 多机场往返调度算法配置
+# 目标点(如台湾)、滞空时长、巡航速度、单机场调度模式等均可在此调整。
+# 所有 [module_a] / [module_b] / [tractor] / [crew] / [taxiway] / [module_opt]
+# 段沿用 sim_config.toml 的语义,各机场共用一份配置(机场规模相同)。
+
+[scheduling]
+# 目标点纬度,经度(度)。例:台湾中部 ≈ (24.0, 121.0)
+target_latlon = [24.0, 121.0]
+
+# 在目标点滞空时长(秒)。默认 3600 = 1 小时。
+# 改这里即可调整"飞机到目标后呆多久再返航"。
+loiter_sec = 3600
+
+# 巡航速度(m/s)。250 m/s ≈ 900 km/h,典型战斗机巡航速度。
+cruise_speed_mps = 250
+
+# 着陆间隔(秒)。设为 null(留空)时,使用每种机型的 takeoff_interval
+# 作为着陆间隔(物理意义近似一致)。
+# 可强行覆盖为固定值,如 60。
+# landing_interval_sec = 60
+
+# 落地后占用停机位时长(秒)。返航飞机一落地就占用该机场的 1 个停机位,
+# 经过 park_after_landing_sec 之后再释放给下一架返航飞机使用。
+#   null / 负数 = "长期占用"(返航后不再起飞,占着位子直到仿真结束),
+#   0           = 落完即释放(纯强调着陆跑道吞吐,不再考虑停机位),
+#   其它正数     = 例如 1800 表示落机后占用 30 分钟,允许后续循环周转。
+# 默认 null(返航后不再起飞,符合本算法的"一趟来回"语义)。
+# park_after_landing_sec = null
+
+# 返航调度时是否考虑各机场的停机坪容量约束(默认 true)。
+# 设为 false 则只受跑道着陆间隔约束,任何机场都能无限接收返航机。
+# respect_apron_capacity = true
+
+# 单机场调度算法模式:
+#   "event_driven" = 算法1(事件驱动贪心,默认,极快)
+#   "opt"          = 算法2(OR-Tools CP-SAT 精确求解,更优但较慢)
+single_airport_mode = "event_driven"
+
+# 当 single_airport_mode = "opt" 时的 CP-SAT 求解时限(秒)。
+# opt_time_limit_sec = 60

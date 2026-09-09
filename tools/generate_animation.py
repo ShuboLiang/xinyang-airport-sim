@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """根据调度结果生成飞机调度过程 HTML 交互动画。"""
+import json
 import math
 import sys
 import tomllib
@@ -267,7 +268,8 @@ def build_plane_tracks(scenario, module_a, schedule, direction_sign=1):
         pid = int(parts[0])
         slot_x = float(parts[3])
         slot_y = float(parts[4])
-        runway = parts[10]
+        # CSV 列索引：0=plane_id, 3=slot_x, 4=slot_y, 20=runway
+        runway = parts[20]
         slot_info[pid] = {"slot": [slot_x, slot_y], "runway": runway}
 
     apron_polygons = {a.name: a.polygon_xy for a in scenario.aprons}
@@ -414,6 +416,7 @@ def build_plane_tracks(scenario, module_a, schedule, direction_sign=1):
 
         if points:
             takeoff_times = [pt["t"] for pt in points if pt["state"] == "takeoff"]
+            service_times = [pt["t"] for pt in points if pt["state"] == "service"]
             spec = aircraft_specs.get(p["type"], {})
             tracks.append({
                 "id": pid,
@@ -423,6 +426,8 @@ def build_plane_tracks(scenario, module_a, schedule, direction_sign=1):
                 "departed": bool(takeoff_times),
                 "takeoff_start": takeoff_times[0] if takeoff_times else None,
                 "takeoff_end": takeoff_times[-1] if takeoff_times else None,
+                "service_start": service_times[0] if service_times else None,
+                "service_end": service_times[-1] if service_times else None,
                 "length": spec.get("length", 5.0),
                 "width": spec.get("width", 3.0),
             })
@@ -470,14 +475,20 @@ def generate_html(geo, tracks, duration_sec, output_path):
   .legend {{ margin-top: 10px; font-size: 13px; }}
   .legend span {{ display: inline-block; margin-right: 15px; }}
   .dot {{ display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }}
+  #tooltip {{ position: fixed; display: none; background: rgba(0,0,0,0.85); color: #fff; padding: 8px 12px; border-radius: 5px; font-size: 12px; pointer-events: none; z-index: 1000; line-height: 1.6; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }}
+  #canvas-wrap {{ cursor: crosshair; }}
+  #canvas-wrap:active {{ cursor: grabbing; }}
+  .hint {{ text-align: center; font-size: 12px; color: #666; margin-top: 6px; }}
 </style>
 </head>
 <body>
+<div id="tooltip"></div>
 <div id="container">
   <h1>机场飞机调度动画</h1>
   <div id="canvas-wrap">
     <canvas id="simCanvas" width="1100" height="700"></canvas>
   </div>
+  <div class="hint">滚轮缩放 · 拖拽平移 · 悬停飞机查看详情</div>
   <div id="controls">
     <button id="playBtn">播放</button>
     <button id="resetBtn">重置</button>
@@ -496,7 +507,7 @@ def generate_html(geo, tracks, duration_sec, output_path):
     <span><i class="dot" style="background:#999"></i>机库等待</span>
     <span><i class="dot" style="background:#3498db"></i>牵引车拖运</span>
     <span><i class="dot" style="background:#f1c40f"></i>停机坪滑行</span>
-    <span><i class="dot" style="background:#e74c3c"></i>保障/等待</span>
+    <span><i class="dot" style="background:#e74c3c"></i>保障/等待（带进度条）</span>
     <span><i class="dot" style="background:#2ecc71"></i>ready/滑向跑道</span>
     <span><i class="dot" style="background:#9b59b6"></i>起飞</span>
   </div>
@@ -516,6 +527,7 @@ const speedSel = document.getElementById('speedSel');
 const slider = document.getElementById('timeSlider');
 const timeDisplay = document.getElementById('timeDisplay');
 const info = document.getElementById('info');
+const tooltip = document.getElementById('tooltip');
 
 let currentTime = 0;
 let isPlaying = false;
@@ -537,13 +549,37 @@ function fmtTime(sec) {{
   return String(15 + h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
 }}
 
+const viewTransform = {{scale: 1, panX: 0, panY: 0}};
+let hoveredTrack = null;
+
 function worldToCanvas(x, y) {{
   const pad = 50;
   const w = canvas.width - 2 * pad;
   const h = canvas.height - 2 * pad;
   const sx = (x - viewBox.minX) / (viewBox.maxX - viewBox.minX);
   const sy = 1 - (y - viewBox.minY) / (viewBox.maxY - viewBox.minY);
-  return [pad + sx * w, pad + sy * h];
+  const px = pad + sx * w;
+  const py = pad + sy * h;
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+  return [
+    viewTransform.scale * (px - cx) + cx + viewTransform.panX,
+    viewTransform.scale * (py - cy) + cy + viewTransform.panY
+  ];
+}}
+
+function canvasToWorld(px, py) {{
+  const pad = 50;
+  const w = canvas.width - 2 * pad;
+  const h = canvas.height - 2 * pad;
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+  const x = ((px - cx - viewTransform.panX) / viewTransform.scale + cx - pad) / w;
+  const y = ((py - cy - viewTransform.panY) / viewTransform.scale + cy - pad) / h;
+  return [
+    viewBox.minX + x * (viewBox.maxX - viewBox.minX),
+    viewBox.maxY - y * (viewBox.maxY - viewBox.minY)
+  ];
 }}
 
 function drawPoly(poly, fill, stroke, lineWidth=1) {{
@@ -579,8 +615,8 @@ function drawRoute(route, stroke, lineWidth=2) {{
 
 function getPlanePos(track, t) {{
   const pts = track.points;
-  if (t <= pts[0].t) return pts[0];
-  if (t >= pts[pts.length - 1].t) return pts[pts.length - 1];
+  if (t <= pts[0].t) return {{...pts[0], idx: 0, ratio: 0}};
+  if (t >= pts[pts.length - 1].t) return {{...pts[pts.length - 1], idx: pts.length - 1, ratio: 1}};
   for (let i = 0; i < pts.length - 1; i++) {{
     const p0 = pts[i];
     const p1 = pts[i+1];
@@ -589,11 +625,24 @@ function getPlanePos(track, t) {{
       return {{
         x: p0.x + (p1.x - p0.x) * ratio,
         y: p0.y + (p1.y - p0.y) * ratio,
-        state: p1.state
+        state: p1.state,
+        idx: i + 1,
+        ratio: ratio
       }};
     }}
   }}
-  return pts[pts.length - 1];
+  return {{...pts[pts.length - 1], idx: pts.length - 1, ratio: 1}};
+}}
+
+function getHeading(track, pos) {{
+  const pts = track.points;
+  let i = pos.idx;
+  if (i <= 0) i = 1;
+  if (i >= pts.length) i = pts.length - 1;
+  const p0 = pts[i-1], p1 = pts[i];
+  const dx = p1.x - p0.x, dy = p1.y - p0.y;
+  const d = Math.hypot(dx, dy);
+  return d < 1e-6 ? 0 : Math.atan2(dy, dx);
 }}
 
 function drawScene() {{
@@ -634,6 +683,7 @@ function drawScene() {{
   // 飞机
   const apronHeading = {{}};
   for (const a of geo.aprons) apronHeading[a.name] = a.heading;
+  const pxPerMeter = (canvas.width - 100) / (viewBox.maxX - viewBox.minX);
 
   let departedCount = 0;
   for (const t of tracks) {{
@@ -643,40 +693,75 @@ function drawScene() {{
       continue;
     }}
     const pos = getPlanePos(t, currentTime);
-    ctx.fillStyle = stateColors[pos.state] || '#000';
+    const color = stateColors[pos.state] || '#000';
+    const [cx, cy] = worldToCanvas(pos.x, pos.y);
 
-    // 静止状态(机库/保障/等待)按实际长宽画矩形,移动状态画圆点
-    if (['hangar', 'service', 'ready'].includes(pos.state)) {{
+    // 静止状态(机库/保障)按实际长宽画矩形,显示保障进度(编号放到悬停时显示,避免拥挤)
+    if (['hangar', 'service'].includes(pos.state)) {{
       const heading = apronHeading[t.apron] || 0;
-      const cos = Math.cos(heading);
-      const sin = Math.sin(heading);
-      const hl = (t.length || 5) / 2;
-      const hw = (t.width || 3) / 2;
-      const corners = [
-        [pos.x + cos*hl - sin*hw, pos.y + sin*hl + cos*hw],
-        [pos.x - cos*hl - sin*hw, pos.y - sin*hl + cos*hw],
-        [pos.x - cos*hl + sin*hw, pos.y - sin*hl - cos*hw],
-        [pos.x + cos*hl + sin*hw, pos.y + sin*hl - cos*hw],
-      ];
+      const hl = Math.max((t.length || 5) * pxPerMeter * 0.5, 5);
+      const hw = Math.max((t.width || 3) * pxPerMeter * 0.5, 3);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-heading);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#222';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      const [x0, y0] = worldToCanvas(corners[0][0], corners[0][1]);
-      ctx.moveTo(x0, y0);
-      for (let i = 1; i < corners.length; i++) {{
-        const [xi, yi] = worldToCanvas(corners[i][0], corners[i][1]);
-        ctx.lineTo(xi, yi);
-      }}
-      ctx.closePath();
+      ctx.rect(-hl, -hw, 2*hl, 2*hw);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-      ctx.lineWidth = 1;
       ctx.stroke();
+
+      // 保障进度条
+      if (pos.state === 'service' && t.service_start != null && t.service_end != null && t.service_end > t.service_start) {{
+        const progress = Math.min(1, Math.max(0, (currentTime - t.service_start) / (t.service_end - t.service_start)));
+        const barW = 2*hl + 10, barH = 6;
+        ctx.fillStyle = '#eee';
+        ctx.fillRect(-barW/2, hw + 5, barW, barH);
+        ctx.fillStyle = '#2ecc71';
+        ctx.fillRect(-barW/2, hw + 5, barW * progress, barH);
+        ctx.strokeStyle = '#555';
+        ctx.strokeRect(-barW/2, hw + 5, barW, barH);
+      }}
+      ctx.restore();
     }} else {{
-      const [px, py] = worldToCanvas(pos.x, pos.y);
+      // 移动状态:大圆点+白边+方向线
+      const r = 5;
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(px, py, 3, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
+
+      const heading = getHeading(t, pos);
+      const sh = -heading;
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(sh)*10, cy + Math.sin(sh)*10);
+      ctx.stroke();
     }}
     if (t.departed && currentTime >= t.takeoff_start) departedCount++;
+  }}
+
+  // 高亮悬停的飞机并显示编号
+  if (hoveredTrack) {{
+    const pos = getPlanePos(hoveredTrack, currentTime);
+    if (!(hoveredTrack.departed && currentTime > hoveredTrack.takeoff_end)) {{
+      const [cx, cy] = worldToCanvas(pos.x, pos.y);
+      ctx.strokeStyle = '#ffeb3b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#000';
+      ctx.font = 'bold 11px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('#' + hoveredTrack.id, cx, cy - 15);
+    }}
   }}
 
   // 时间
@@ -705,6 +790,45 @@ function update(ts) {{
   if (isPlaying) requestAnimationFrame(update);
 }}
 
+const stateNames = {{
+  hangar: '机库等待',
+  tow: '牵引车拖运',
+  taxi: '停机坪滑行',
+  service: '保障/等待',
+  ready: 'ready/滑向跑道',
+  takeoff: '起飞'
+}};
+
+function updateTooltip(mx, my) {{
+  if (isDragging) {{ tooltip.style.display = 'none'; return; }}
+  let best = null, bestD = 12, bestPos = null;
+  for (const t of tracks) {{
+    if (t.departed && currentTime > t.takeoff_end) continue;
+    const pos = getPlanePos(t, currentTime);
+    const [px, py] = worldToCanvas(pos.x, pos.y);
+    const d = Math.hypot(px - mx, py - my);
+    if (d < bestD) {{ bestD = d; best = t; bestPos = pos; }}
+  }}
+  hoveredTrack = best;
+  if (best) {{
+    let html = `<b>飞机 #${{best.id}}</b><br>机型: ${{best.type}}<br>停机坪: ${{best.apron || '-'}}<br>状态: ${{stateNames[bestPos.state] || bestPos.state}}`;
+    if (bestPos.state === 'service' && best.service_start != null && best.service_end != null && best.service_end > best.service_start) {{
+      const progress = Math.min(1, Math.max(0, (currentTime - best.service_start) / (best.service_end - best.service_start)));
+      html += `<br>保障进度: ${{Math.round(progress * 100)}}%`;
+    }}
+    if (best.departed && best.takeoff_start != null) {{
+      html += `<br>起飞时刻: ${{fmtTime(best.takeoff_start)}}`;
+    }}
+    tooltip.innerHTML = html;
+    tooltip.style.display = 'block';
+    tooltip.style.left = (mx + 15) + 'px';
+    tooltip.style.top = (my + 15) + 'px';
+  }} else {{
+    tooltip.style.display = 'none';
+  }}
+  drawScene();
+}}
+
 playBtn.addEventListener('click', () => {{
   isPlaying = !isPlaying;
   playBtn.textContent = isPlaying ? '暂停' : '播放';
@@ -718,6 +842,9 @@ resetBtn.addEventListener('click', () => {{
   isPlaying = false;
   playBtn.textContent = '播放';
   currentTime = 0;
+  viewTransform.scale = 1;
+  viewTransform.panX = 0;
+  viewTransform.panY = 0;
   slider.value = 0;
   timeDisplay.textContent = fmtTime(0);
   drawScene();
@@ -730,6 +857,43 @@ slider.addEventListener('input', () => {{
 }});
 
 speedSel.addEventListener('change', () => {{}});
+
+// 鼠标交互:缩放/平移/悬停提示
+let isDragging = false;
+let lastMouse = null;
+
+canvas.addEventListener('mousedown', e => {{
+  isDragging = true;
+  lastMouse = [e.offsetX, e.offsetY];
+}});
+
+canvas.addEventListener('mousemove', e => {{
+  if (isDragging && lastMouse) {{
+    viewTransform.panX += e.offsetX - lastMouse[0];
+    viewTransform.panY += e.offsetY - lastMouse[1];
+    lastMouse = [e.offsetX, e.offsetY];
+    drawScene();
+  }}
+  updateTooltip(e.offsetX, e.offsetY);
+}});
+
+canvas.addEventListener('mouseup', () => {{ isDragging = false; lastMouse = null; }});
+
+canvas.addEventListener('mouseleave', () => {{
+  isDragging = false;
+  hoveredTrack = null;
+  tooltip.style.display = 'none';
+  drawScene();
+}});
+
+canvas.addEventListener('wheel', e => {{
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.15 : 0.87;
+  viewTransform.scale *= factor;
+  viewTransform.scale = Math.max(0.3, Math.min(15, viewTransform.scale));
+  drawScene();
+  updateTooltip(e.offsetX, e.offsetY);
+}}, {{passive: false}});
 
 drawScene();
 </script>

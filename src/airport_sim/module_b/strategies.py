@@ -11,7 +11,7 @@ class GreedyMaximizeSplit(RunwaySplitStrategy):
     """
 
     def split(self, runway, spec, config):
-        cfg = config["runway_split"]
+        cfg = config["runway"]
         min_lane_w = cfg["min_lane_width"]
         multiplier = cfg.get("lane_width_multiplier", 1.5)
         safety = cfg["segment_safety_margin"]
@@ -83,7 +83,7 @@ class ConservativeSplit(RunwaySplitStrategy):
     """保守拆分:只分条不分段(适合大飞机场景)。"""
 
     def split(self, runway, spec, config):
-        cfg = config["runway_split"]
+        cfg = config["runway"]
         min_lane_w = cfg["min_lane_width"]
         multiplier = cfg.get("lane_width_multiplier", 1.5)
         max_lane = cfg.get("max_lanes", 0)
@@ -135,7 +135,7 @@ class EarliestReadyFirst(SchedulingStrategy):
     """
 
     def _init_channel_state(self, channels_map, config):
-        interval_cfg = config["channel"]
+        interval_cfg = config["taxiway"]
         channel_cap = interval_cfg["capacity"]
         channel_state = {}
         for apron_name, ch_list in channels_map.items():
@@ -195,7 +195,7 @@ class EarliestReadyFirst(SchedulingStrategy):
     def _do_schedule(self, planes, runways, channel_state, channels_map, sim_duration,
                      config, aprons=None):
         """核心调度逻辑,会修改 runways 和 channel_state。"""
-        interval_cfg = config["channel"]
+        interval_cfg = config["taxiway"]
         channel_extra = interval_cfg["traversal_extra_time"]
         apron_polygons = {a.name: a.polygon_xy for a in aprons} if aprons else {}
 

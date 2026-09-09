@@ -80,7 +80,7 @@ def test_adjacent_lane_conflict():
     result = scheduler.schedule(
         planes, runways, channels_map,
         sim_duration=1000.0,
-        config={"channel": {"capacity": 10, "traversal_extra_time": 0}},
+        config={"taxiway": {"capacity": 10, "traversal_extra_time": 0}},
         aprons=None,
     )
 
@@ -118,7 +118,7 @@ def test_non_adjacent_can_overlap():
     result = scheduler.schedule(
         planes, runways, channels_map,
         sim_duration=1000.0,
-        config={"channel": {"capacity": 10, "traversal_extra_time": 0}},
+        config={"taxiway": {"capacity": 10, "traversal_extra_time": 0}},
         aprons=None,
     )
 

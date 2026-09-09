@@ -32,9 +32,9 @@ class ModuleA:
         self.alloc_strategy = ALLOCATION_STRATEGIES[alloc_name]()
         self.place_strategy = PLACEMENT_STRATEGIES[place_name]()
 
-        self.tow_cfg = config["tow_vehicle"]
+        self.tow_cfg = config["tractor"]
         self.apron_cfg = config["apron"]
-        self.service_cfg = config.get("service", {
+        self.service_cfg = config.get("crew", {
             "total_crew": 50, "crew_per_plane": 3,
             "transfer_time": 300, "always_on": True,
         })
