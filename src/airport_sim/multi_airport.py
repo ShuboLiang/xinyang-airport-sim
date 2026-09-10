@@ -40,7 +40,6 @@ from typing import Optional
 from .models import Scenario
 from .scn_parser import parse_scenario
 from .event_scheduler import EventDrivenScheduler
-from .module_opt import ModuleOpt
 from .geo import polygon_main_axes
 
 EARTH_RADIUS_M = 6371000.0
@@ -240,6 +239,7 @@ class MultiAirportScheduler:
     def _run_single_airport_takeoff(self, ap: Airport):
         cfg = self.config
         if self.single_airport_mode == "opt":
+            from .module_opt import ModuleOpt
             if self.opt_time_limit_sec is not None:
                 cfg = {**cfg, "module_opt": {**cfg.get("module_opt", {}),
                                              "time_limit_sec": self.opt_time_limit_sec}}

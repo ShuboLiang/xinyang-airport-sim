@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from airport_sim import parse_scenario
 from airport_sim import ModuleOpt
+from airport_sim.csim_export import export_from_planes
 from airport_sim.module_a import ModuleA
 from airport_sim.module_b import ModuleB
 from airport_sim.event_scheduler import EventDrivenScheduler
@@ -182,6 +183,14 @@ def main():
     parser.add_argument("--opt_time_limit", type=float, default=None,
                         help="算法2(opt)CP-SAT 求解时间上限(秒),覆盖配置文件")
     parser.add_argument("--output", default="output/schedules")
+    parser.add_argument(
+        "--hangar", default=None,
+        help="Dispatch 执行体名称,默认「飞机机库 1」",
+    )
+    parser.add_argument(
+        "--task-delay", type=int, default=3,
+        help="除 Dispatch 外的任务统一延后秒数 (默认 3)",
+    )
     args = parser.parse_args()
 
     xml_path = ROOT / args.xml
@@ -542,6 +551,20 @@ def main():
     csv_path = out_dir / "schedule.csv"
     csv_path.write_text("\n".join(csv_lines), encoding="utf-8")
     print(f"  CSV明细已保存:   {csv_path}")
+
+    xml_path = out_dir / "schedule_tasks.xml"
+    xml_info = export_from_planes(
+        result_a["planes"],
+        scenario,
+        xml_path,
+        hangar=args.hangar,
+        task_delay=args.task_delay,
+    )
+    print(f"  想定任务 XML:    {xml_path}")
+    print(
+        f"    路径点 {xml_info['waypoints']} | 实体 {xml_info['entities']} | "
+        f"Dispatch 批次 {xml_info['dispatch_groups']} | 任务 {xml_info['total_tasks']}"
+    )
 
     print("\n" + "=" * 70)
     print(f"  调度完成! 在 {scenario.duration_sec/60:.0f} 分钟内起飞 "

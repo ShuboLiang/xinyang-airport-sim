@@ -39,6 +39,7 @@ class Apron:
     bounds: dict = field(default_factory=dict)
     area_m2: float = 0.0
     crew_count: int = 4
+    avg_height: float = 0.0
 
     def __post_init__(self):
         from .geo import polygon_centroid, polygon_bounds, polygon_area_m2

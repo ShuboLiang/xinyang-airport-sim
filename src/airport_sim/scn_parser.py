@@ -14,12 +14,14 @@ def _get_param(item, name, default=None):
 
 def _parse_waypoints(item, dims=2):
     pts = []
+    heights = []
     for p in item.findall("Parameter"):
         if p.get("Name") == "WayPoint":
-            vals = p.get("Value", "").split(",")
+            vals = [x.strip() for x in (p.get("Value") or "").split(",")]
             if len(vals) >= dims:
                 pts.append([float(vals[0]), float(vals[1])])
-    return pts
+                heights.append(float(vals[2]) if len(vals) >= 3 else 0.0)
+    return pts, heights
 
 
 def _parse_time(value):
@@ -81,12 +83,12 @@ def parse_scenario(xml_path) -> Scenario:
             ))
         elif cls == "JSPolygon":
             name = _get_param(item, "CtrlObjName", "")
-            coords = _parse_waypoints(item)
+            coords, heights = _parse_waypoints(item)
             if coords:
-                polygons.append({"name": name, "coords": coords})
+                polygons.append({"name": name, "coords": coords, "heights": heights})
         elif cls == "JSRoute":
             name = _get_param(item, "CtrlObjName", "")
-            coords = _parse_waypoints(item)
+            coords, _heights = _parse_waypoints(item)
             if coords:
                 routes.append({"name": name, "coords": coords})
 
@@ -102,7 +104,14 @@ def parse_scenario(xml_path) -> Scenario:
     for pg in polygons:
         xy = polygon_to_xy(pg["coords"], ref_lat)
         if "停机坪" in pg["name"]:
-            aprons.append(Apron(name=pg["name"], polygon_latlon=pg["coords"], polygon_xy=xy))
+            heights = pg.get("heights") or []
+            avg_h = sum(heights) / len(heights) if heights else 0.0
+            aprons.append(Apron(
+                name=pg["name"],
+                polygon_latlon=pg["coords"],
+                polygon_xy=xy,
+                avg_height=avg_h,
+            ))
         elif "跑道" in pg["name"]:
             runways.append(Runway(name=pg["name"], polygon_latlon=pg["coords"], polygon_xy=xy))
         elif "机库" in pg["name"] and hangars:

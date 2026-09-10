@@ -33,6 +33,7 @@ from datetime import datetime, timedelta
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from airport_sim.csim_export import export_from_planes
 from airport_sim.multi_airport import (
     MultiAirportScheduler,
     load_multi_airport_config,
@@ -93,6 +94,14 @@ def main():
     parser.add_argument("--opt_time_limit", type=float, default=None,
                         help="算法2 求解时限(秒)")
     parser.add_argument("--output", default="output/multi_airport")
+    parser.add_argument(
+        "--hangar", default=None,
+        help="Dispatch 执行体名称,默认「飞机机库 1」",
+    )
+    parser.add_argument(
+        "--task-delay", type=int, default=3,
+        help="除 Dispatch 外的任务统一延后秒数 (默认 3)",
+    )
     args = parser.parse_args()
 
     specs = load_aircraft_specs(ROOT / args.specs)
@@ -427,6 +436,15 @@ def main():
         ap_csv = ap_dir / "airport_schedule.csv"
         ap_csv.write_text("\n".join(csv_lines), encoding="utf-8")
 
+        ap_xml = ap_dir / "schedule_tasks.xml"
+        xml_info = export_from_planes(
+            rt_a["planes"],
+            ap.scenario,
+            ap_xml,
+            hangar=args.hangar,
+            task_delay=args.task_delay,
+        )
+
         print(f"    机场 {ap.index} [{ap.name}]: "
               f"{airport_data['summary']['departed']} 架起飞, "
               f"batch={len(airport_data['batches'])}, "
@@ -435,6 +453,10 @@ def main():
         print(f"      → {ap_json}")
         print(f"      → {ap_csv}")
         print(f"      → {ap_timeline}")
+        print(f"      → {ap_xml} "
+              f"(路径点 {xml_info['waypoints']}, "
+              f"Dispatch {xml_info['dispatch_groups']}, "
+              f"任务 {xml_info['total_tasks']})")
 
     full_data = {
         "target_latlon": list(sched.target_latlon),

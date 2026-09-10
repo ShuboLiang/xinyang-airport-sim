@@ -17,6 +17,14 @@ def latlon_to_xy(point, ref_lat):
     return [x, y]
 
 
+def xy_to_latlon(point_xy, ref_lat):
+    """[x_meters_east, y_meters_north] -> [lat, lon],latlon_to_xy 的逆变换。"""
+    x, y = point_xy[0], point_xy[1]
+    lat = y / METERS_PER_DEG_LAT
+    lon = x / meters_per_deg_lon(ref_lat)
+    return [lat, lon]
+
+
 def polygon_to_xy(polygon_latlon, ref_lat=None):
     if ref_lat is None:
         ref_lat = sum(p[0] for p in polygon_latlon) / len(polygon_latlon)
